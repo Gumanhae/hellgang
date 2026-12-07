@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#bfe6ff" />
+    <title>헬강 라이더 — hellgang</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚲</text></svg>" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-dist"><span id="hud-distance">0</span><small>m</small></div>
+      <div class="hud-sub">
+        <span id="hud-speed">0 km/h</span>
+        <span class="dot">·</span>
+        <span>최고 <b id="hud-best">0</b>m</span>
+      </div>
+    </div>
+
+    <button id="mute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+
+    <div id="warning" class="hidden">⚠️ 자토바이 접근!</div>
+    <div id="toast" class="hidden"></div>
+
+    <div id="title" class="screen">
+      <div class="card">
+        <div class="logo">헬강 라이더</div>
+        <div class="tag">한강 자전거도로 생존기</div>
+        <p class="desc">사진 찍는 사람, 러닝크루, 역주행 자전거, 자토바이…<br />한강의 빌런들을 피해서 최대한 멀리 달려보세요!</p>
+        <button id="start-btn" class="btn">출발하기 🚲</button>
+        <div class="controls">
+          <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></span>
+          <span>마우스·터치 드래그</span>
+          <span><kbd>Space</kbd> 따르릉</span>
+        </div>
+        <div class="best">최고 기록 <b id="title-best">0</b>m</div>
+      </div>
+    </div>
+
+    <div id="gameover" class="screen hidden">
+      <div class="card">
+        <div class="go-emoji" id="go-emoji">💥</div>
+        <div class="go-title" id="go-title">게임 오버</div>
+        <div class="go-reason" id="go-reason"></div>
+        <div class="go-dist"><span id="go-distance">0</span>m</div>
+        <div class="go-record hidden" id="go-record">🏆 신기록!</div>
+        <div class="best">최고 기록 <b id="go-best">0</b>m</div>
+        <button id="retry-btn" class="btn">다시 달리기 🔁</button>
+        <div class="hint">Space / Enter 로도 다시 시작</div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
