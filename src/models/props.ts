@@ -341,3 +341,56 @@ export function makeCar(kind: 'sedan' | 'truck', color: number): CarModel {
   root.add(lights, plate);
   return { root, wheels, lights };
 }
+
+// ---------- items (all centered on their own origin, ~0.4–0.6m tall so they read from afar) ----------
+
+/** Generic energy-gel pouch: foil body, colored band, twist-off spout. No brand markings. */
+export function makeGel(): THREE.Group {
+  const root = new THREE.Group();
+  const pouch = box(0.36, 0.5, 0.07, 0xdfe6e9);
+  const band = box(0.37, 0.16, 0.075, 0xff6b35, false);
+  band.position.y = 0.02;
+  const stripe = box(0.37, 0.04, 0.076, 0xffffff, false);
+  stripe.position.y = -0.1;
+  const neck = box(0.12, 0.1, 0.05, 0xdfe6e9);
+  neck.position.y = 0.3;
+  const cap = cyl(0.04, 0.04, 0.08, 0x2d3436, 8);
+  cap.position.y = 0.39;
+  root.add(pouch, band, stripe, neck, cap);
+  return root;
+}
+
+/** A curved banana. */
+export function makeBanana(): THREE.Group {
+  const root = new THREE.Group();
+  const n = 5;
+  for (let i = 0; i < n; i++) {
+    const a = -0.9 + (i / (n - 1)) * 1.8;
+    const r = 0.07 - Math.abs(a) * 0.025;
+    const seg = cyl(r, r, 0.15, 0xffd43b, 7);
+    seg.position.set(Math.sin(a) * 0.3, -Math.cos(a) * 0.3 + 0.3, 0);
+    seg.rotation.z = a;
+    root.add(seg);
+  }
+  const tip = cyl(0.02, 0.03, 0.07, 0x5c3d1e, 6);
+  tip.position.set(Math.sin(0.9) * 0.36, -Math.cos(0.9) * 0.36 + 0.3, 0);
+  tip.rotation.z = 0.9;
+  root.add(tip);
+  return root;
+}
+
+/** A bike helmet: rounded shell, vent ridge and chin straps (the item and the ones the player wears). */
+export function makeHelmet(color = 0xff4d6d): THREE.Group {
+  const root = new THREE.Group();
+  const shell = ball(0.3, color, 1);
+  shell.scale.set(1, 0.7, 1.2);
+  const vent = box(0.08, 0.05, 0.5, 0x2d3436, false);
+  vent.position.y = 0.2;
+  const strapL = box(0.03, 0.22, 0.03, 0x2d3436, false);
+  strapL.position.set(-0.24, -0.12, 0);
+  const strapR = strapL.clone();
+  strapR.position.x = 0.24;
+  strapL.name = strapR.name = 'strap';
+  root.add(shell, vent, strapL, strapR);
+  return root;
+}

@@ -135,6 +135,18 @@ export class SoundEngine {
     this.noise(0.3, 0.15, 2400, 'bandpass', 0.18);
   }
 
+  /** Head knock: the helmet takes the hit. */
+  bonk() {
+    this.tone(320, 0.25, 'triangle', 0.3, 0, undefined, 110);
+    this.noise(0.12, 0.3, 1500);
+    this.tone(1600, 0.2, 'sine', 0.06, 0.05);
+  }
+
+  /** Item picked up: a quick rising arpeggio. */
+  pickup() {
+    [660, 880, 1175, 1568].forEach((f, i) => this.tone(f, 0.16, 'sine', 0.14, i * 0.06));
+  }
+
   /** Race marshal's whistle. */
   whistle() {
     this.tone(2700, 0.18, 'square', 0.05, 0, undefined, 2900);

@@ -1,6 +1,6 @@
 import { SPAWN_Z } from './config';
 import type { Ctx, Villain } from './villains/base';
-import type { GranfondoRider, MarathonRunner } from './villains/events';
+import type { GranfondoRider, MarathonRunner, PelotonCrash, StrayDog } from './villains/events';
 import { VILLAIN_BY_ID } from './villains';
 
 /** How the regular spawner behaves while an event runs. */
@@ -25,7 +25,10 @@ const PELOTON = 11;
 
 const FIRST = 1000; // m of the first event
 const EVERY = 1000; // m between events
-const COURSE_LEN = 500; // marathon / granfondo length
+const COURSE_LEN = 500;
+/** Event 1: wrong-way vehicles in a row, each on a random side, this far apart (s) so there's time to switch sides. */
+const CARS = 4;
+const CAR_EVERY = 2.2; // marathon / granfondo length
 const LANES = [-2.4, -1.2, 0, 1.2, 2.4];
 
 /** Mass-participation events: their own traffic only, in waves. */
@@ -53,6 +56,8 @@ export class EventDirector {
   private last = 0;
   private nextAt = FIRST;
   private actor: Villain | null = null;
+  private carsLeft = 0;
+  private nextCarT = 0;
   private courseEnd = 0;
   private nextWave = 0;
   private nextOvertake = 0;
@@ -73,6 +78,7 @@ export class EventDirector {
 
   reset() {
     this.current = 0;
+    this.carsLeft = 0;
     this.pending = 0;
     this.last = 0;
     this.nextAt = this.forced ? 60 : FIRST;
@@ -96,7 +102,29 @@ export class EventDirector {
     }
     const course = COURSES[this.current];
     if (course) this.course(course, ctx, distance);
-    else if (this.actor && !this.actor.active) this.finish(distance);
+    else if (this.current === 1 && this.carsLeft > 0) {
+      // the next vehicle of the convoy (the latest one becomes the actor the event waits on)
+      if (ctx.time >= this.nextCarT) {
+        this.actor = this.host.spawnExtra(ACTOR[1], ctx);
+        this.carsLeft--;
+        this.nextCarT = ctx.time + CAR_EVERY;
+      }
+    } else if (this.actor && !this.actor.active) this.finish(distance);
+    else if (this.mode !== 'none' && this.released()) this.mode = 'none';
+  }
+
+  /**
+   * The event is winding down: regular villains may resume now. They spawn far up the road, so starting
+   * them before the event fully ends makes them arrive right behind its last scene instead of after a lull.
+   * (The next event still waits for this one to finish.)
+   */
+  private released(): boolean {
+    const a = this.actor;
+    if (!a) return false;
+    if (this.current === 1) return this.carsLeft === 0 && a.z > -60; // the last car is well on its way; new traffic spawns far behind it
+    if (this.current === 3) return (a as StrayDog).timeLeft <= 3;
+    if (this.current === 4) return (a as PelotonCrash).crashed; // the wreck lies ~70m ahead; new traffic comes after it
+    return false;
   }
 
   private pick() {
@@ -127,6 +155,10 @@ export class EventDirector {
     } else {
       this.mode = 'reduce';
       this.actor = this.host.spawnExtra(ACTOR[id], ctx);
+      if (id === 1) {
+        this.carsLeft = CARS - 1;
+        this.nextCarT = ctx.time + CAR_EVERY;
+      }
     }
     return true;
   }
@@ -146,7 +178,9 @@ export class EventDirector {
       return;
     }
     this.banner = null;
-    // course closed: wait for the last participants (and an overtaker still coming past) to clear
+    // course closed: regular villains follow right behind the last wave
+    this.mode = 'none';
+    // the event itself ends once the last participants (and an overtaker still coming past) have cleared
     if (!this.overtaker() && !this.host.active.some((v) => v.id === c.actor)) this.finish(distance);
   }
 

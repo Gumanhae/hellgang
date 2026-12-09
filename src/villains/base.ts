@@ -35,6 +35,10 @@ export abstract class Villain {
   protected t = 0;
   /** z before this frame's move, so very fast villains can't tunnel through the player. */
   private prevZ = 0;
+  /** Sent flying by a boosted player: no longer collides, tumbles off the road. */
+  knocked = false;
+  private kt = 0;
+  private kdir = 1;
 
   /** Called when taken from the pool. Should set x, z and randomize looks. */
   abstract spawn(ctx: Ctx, z: number): void;
@@ -45,6 +49,7 @@ export abstract class Villain {
 
   /** Out of play: passed behind the camera, or (overtakers) left far ahead. */
   isGone(despawnZ: number, farZ: number): boolean {
+    if (this.knocked) return this.kt > 0.7;
     // only things moving away count: far-spawned oncoming traffic and overtakers from behind are still coming
     if (this.z < farZ) return this.z < this.prevZ;
     return this.z > despawnZ && this.z >= this.prevZ;
@@ -55,9 +60,28 @@ export abstract class Villain {
     return null;
   }
 
+  /** Knock this villain off the road toward `dir` (−1 left, +1 right). */
+  knockOut(dir: number) {
+    if (this.knocked) return;
+    this.knocked = true;
+    this.kt = 0;
+    this.kdir = dir < 0 ? -1 : 1;
+    this.boxes = [];
+  }
+
   update(dt: number, ctx: Ctx) {
     this.t += dt;
     this.prevZ = this.z;
+    if (this.knocked) {
+      // tumble up and off to the side, drifting back with the road
+      this.kt += dt;
+      this.z += ctx.speed * dt;
+      this.x += this.kdir * 7 * dt;
+      this.group.position.set(this.x, Math.max(0, 5 * this.kt - 6 * this.kt * this.kt), this.z);
+      this.group.rotation.z -= this.kdir * 9 * dt;
+      this.group.rotation.x -= 5 * dt;
+      return;
+    }
     this.z += (ctx.speed + this.ownSpeed) * dt;
     this.animate(dt, ctx);
     this.group.position.x = this.x;
@@ -66,6 +90,8 @@ export abstract class Villain {
 
   begin(ctx: Ctx, z: number) {
     this.t = 0;
+    this.knocked = false;
+    this.kt = 0;
     this.active = true;
     this.group.visible = true;
     this.group.position.y = 0;

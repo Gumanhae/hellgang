@@ -12,6 +12,8 @@ export class UI {
   private readonly over = $('gameover');
   private readonly warning = $('warning');
   private readonly muteBtn = $<HTMLButtonElement>('mute');
+  private readonly hudLives = $('hud-lives');
+  private readonly hudBoost = $('hud-boost');
   private lastDist = -1;
 
   best = Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
@@ -53,6 +55,13 @@ export class UI {
       this.hudDist.textContent = d.toLocaleString();
       this.hudSpeed.textContent = `${Math.round(speed * KMH)} km/h`;
     }
+  }
+
+  /** Lives (⛑️ = helmets worn + bare head) and boost seconds. */
+  setStatus(lives: number, boost: number) {
+    this.hudLives.textContent = `⛑️×${lives}`;
+    this.hudBoost.textContent = `⚡${Math.ceil(boost)}초`;
+    this.hudBoost.classList.toggle('hidden', boost <= 0);
   }
 
   /** Shows the blinking warning banner with `text`, or hides it for null. */

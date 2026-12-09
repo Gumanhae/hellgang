@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { PLAYER_LIMIT } from './config';
-import { box } from './models/common';
 import { Person } from './models/person';
-import { makeBike, type BikeModel } from './models/props';
+import { makeBike, makeHelmet, type BikeModel } from './models/props';
+
+const HELMET_COLORS = [0xff4d6d, 0x4dabf7, 0x51cf66, 0xfcc419, 0x9775fa];
 
 export class Player {
   readonly root = new THREE.Group();
@@ -15,14 +16,30 @@ export class Player {
   crashed = false;
   private crashT = 0;
   private crashSide = 1;
+  /** Stacked helmets on the rider's head (one per spare life). */
+  private readonly helmets: THREE.Group[] = [];
+  /** A helmet knocked off by a hit, flying away. */
+  private readonly flyer = new THREE.Group();
+  private flyT = -1;
+  /** Seconds of post-hit invulnerability left (the rider blinks). */
+  invulnT = 0;
+  /** Power-boost aura. */
+  private readonly aura: THREE.Mesh;
+  private t = 0;
 
   constructor(scene: THREE.Scene) {
     this.bike = makeBike(0x00b4d8);
     this.rider = new Person({ shirt: 0xffd166, pants: 0x1e272e, skin: 0xffd8b5, hair: 0x2b2118, cap: null });
-    // helmet!
-    const helmet = box(0.5, 0.2, 0.58, 0xff4d6d);
-    helmet.position.set(0, 0.2, 0.02);
-    this.rider.head.add(helmet);
+    this.flyer.visible = false;
+    this.root.add(this.flyer);
+    this.aura = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.06, 6, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    this.aura.rotation.x = Math.PI / 2;
+    this.aura.position.y = 0.15;
+    this.aura.visible = false;
+    this.root.add(this.aura);
     this.rider.sitOnBike(this.bike.seatY);
     this.rider.root.position.z = 0.22;
     this.lean.add(this.bike.root, this.rider.root);
@@ -38,9 +55,69 @@ export class Player {
     this.lean.rotation.set(0, 0, 0);
     this.lean.position.set(0, 0, 0);
     this.root.position.set(0, 0, 0);
+    this.lean.visible = true;
+    this.invulnT = 0;
+    this.flyT = -1;
+    this.flyer.visible = false;
+    this.setBoost(false);
+  }
+
+  /** Shows `n` stacked helmets (each one is a spare life). */
+  setHelmets(n: number) {
+    while (this.helmets.length < n) {
+      const i = this.helmets.length;
+      const h = makeHelmet(HELMET_COLORS[i % HELMET_COLORS.length]);
+      // sized to the head; each extra one sits on top of the last, a touch bigger
+      h.scale.setScalar(0.9 * (1 + i * 0.04));
+      h.position.set(0, 0.12 + i * 0.13, 0.03);
+      // only the bottom helmet's straps reach the chin
+      if (i > 0) for (const c of h.children) if (c.name === 'strap') c.visible = false;
+      this.rider.head.add(h);
+      this.helmets.push(h);
+    }
+    this.helmets.forEach((h, i) => (h.visible = i < n));
+  }
+
+  /** The top helmet pops off and flies away. */
+  loseHelmet() {
+    const top = [...this.helmets].reverse().find((h) => h.visible);
+    if (!top) return;
+    top.visible = false;
+    this.flyer.clear();
+    const copy = top.clone();
+    copy.position.set(0, 0, 0);
+    copy.visible = true;
+    this.flyer.add(copy);
+    this.flyer.position.set(0, 2.0, 0.1);
+    this.flyer.rotation.set(0, 0, 0);
+    this.flyer.visible = true;
+    this.flyT = 0;
+  }
+
+  setBoost(on: boolean) {
+    this.aura.visible = on;
   }
 
   update(dt: number, targetX: number, speed: number) {
+    this.t += dt;
+    if (this.flyT >= 0) {
+      this.flyT += dt;
+      const k = this.flyT;
+      this.flyer.position.set(this.flyer.position.x + 1.2 * dt, 2.0 + 4 * k - 6 * k * k, 0.1 + 6 * k);
+      this.flyer.rotation.x += 12 * dt;
+      this.flyer.rotation.z += 7 * dt;
+      if (k > 0.8) {
+        this.flyT = -1;
+        this.flyer.visible = false;
+      }
+    }
+    if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
+    // blink while invulnerable (the flying helmet stays visible: it's a sibling, not under lean)
+    this.lean.visible = this.invulnT <= 0 || Math.floor(this.invulnT * 12) % 2 === 0;
+    if (this.aura.visible) {
+      this.aura.rotation.z += dt * 4;
+      this.aura.scale.setScalar(1 + Math.sin(this.t * 10) * 0.08);
+    }
     if (this.crashed) {
       this.crashT += dt;
       const t = Math.min(1, this.crashT * 2.2);

@@ -1,6 +1,7 @@
 import { audio } from './audio';
 import { KMH, MAX_SPEED, PLAYER_HALF_D, PLAYER_HALF_W, SPEED_RAMP, START_SPEED } from './config';
 import { Input } from './input';
+import { ITEM_LABEL, ItemSpawner, type ItemKind } from './items';
 import { Player } from './player';
 import { Stage } from './scene';
 import { Spawner } from './spawner';
@@ -8,6 +9,10 @@ import { UI } from './ui';
 import type { Ctx, Villain } from './villains/base';
 import { Wind } from './wind';
 import { World } from './world';
+
+const START_LIVES = 2; // bare head + one helmet
+const INVULN_SECS = 2;
+const BOOST_SECS = 5;
 
 type State = 'title' | 'playing' | 'dying' | 'over';
 
@@ -27,6 +32,15 @@ export class Game {
   private killer: Villain | null = null;
   private last = performance.now();
   private readonly ctx: Ctx;
+  private readonly items: ItemSpawner;
+  /** Lives: the bare head plus one per helmet worn. */
+  private lives = START_LIVES;
+  /** Power boost (gel / banana): seconds left, and a 0..1 blend toward max speed that eases out after. */
+  private boostT = 0;
+  private boostMix = 0;
+  /** Short banner message (item picked up, helmet lost). */
+  private flashText = '';
+  private flashT = 0;
 
   constructor(container: HTMLElement) {
     this.stage = new Stage(container);
@@ -35,6 +49,7 @@ export class Game {
     this.player = new Player(this.stage.scene);
     this.input = new Input(container);
     this.spawner = new Spawner(this.stage.scene);
+    this.items = new ItemSpawner(this.stage.scene);
     this.ui = new UI(
       {
         onStart: () => this.start(),
@@ -44,10 +59,7 @@ export class Game {
     );
     this.ctx = { speed: this.speed, playerX: 0, time: 0, audio };
 
-    this.input.onAction = () => {
-      if (this.state === 'playing') audio.bell();
-      else if (this.state === 'title' || this.state === 'over') this.start();
-    };
+    this.input.onAction = () => this.action();
 
     this.spawner.reset();
     requestAnimationFrame((t) => this.frame(t));
@@ -63,6 +75,45 @@ export class Game {
 
   private readonly god: boolean;
 
+  /** Space / tap action: ring the bell (or start a run). */
+  private action() {
+    if (this.state === 'playing') audio.bell();
+    else if (this.state === 'title' || this.state === 'over') this.start();
+  }
+
+  private flash(text: string, secs = 1.2) {
+    this.flashText = text;
+    this.flashT = secs;
+  }
+
+  private syncHud() {
+    this.ui.setStatus(this.lives, this.boostT);
+  }
+
+  private pickUp(kind: ItemKind) {
+    audio.pickup();
+    this.flash(ITEM_LABEL[kind]);
+    if (kind === 1) {
+      this.boostT = BOOST_SECS;
+      this.player.setBoost(true);
+    } else {
+      this.lives++;
+      this.player.setHelmets(this.lives - 1);
+    }
+    this.syncHud();
+  }
+
+  /** A hit while wearing a helmet: it pops off and the rider blinks for a moment. */
+  private hurt() {
+    this.lives--;
+    this.player.loseHelmet();
+    this.player.invulnT = INVULN_SECS;
+    this.stage.addShake(0.5);
+    audio.bonk();
+    this.flash('⛑️ 헬멧이 벗겨졌다!', 1);
+    this.syncHud();
+  }
+
   private start() {
     if (this.state === 'playing' || this.state === 'dying') return;
     audio.unlock();
@@ -72,10 +123,17 @@ export class Game {
     this.speed = START_SPEED;
     this.killer = null;
     this.player.reset();
+    this.lives = START_LIVES;
+    this.player.setHelmets(this.lives - 1);
+    this.boostT = 0;
+    this.boostMix = 0;
+    this.flashT = 0;
+    this.items.reset();
     this.input.reset();
     this.input.enabled = true;
     this.spawner.reset();
     this.ui.showPlaying();
+    this.syncHud();
   }
 
   private die(v: Villain) {
@@ -88,6 +146,9 @@ export class Game {
     audio.stopMusic();
     audio.crash();
     this.ui.setWarning(null);
+    this.boostT = 0;
+    this.player.setBoost(false);
+    this.syncHud();
   }
 
   private frame(now: number) {
@@ -118,7 +179,16 @@ export class Game {
     if (this.state === 'playing') {
       this.distance += this.speed * dt;
       const k = Math.min(1, this.distance / SPEED_RAMP);
-      this.speed = START_SPEED + (MAX_SPEED - START_SPEED) * Math.sqrt(k);
+      const ramp = START_SPEED + (MAX_SPEED - START_SPEED) * Math.sqrt(k);
+      // power boost: flat out while it lasts, then ease back to the ramp over a second
+      if (this.boostT > 0) {
+        const before = Math.ceil(this.boostT);
+        this.boostT = Math.max(0, this.boostT - dt);
+        this.boostMix = 1;
+        if (this.boostT === 0) this.player.setBoost(false);
+        if (Math.ceil(this.boostT) !== before) this.syncHud();
+      } else this.boostMix = Math.max(0, this.boostMix - dt);
+      this.speed = ramp + (MAX_SPEED - ramp) * this.boostMix;
       this.input.update(dt);
     }
 
@@ -134,13 +204,29 @@ export class Game {
     }
 
     if (this.state === 'playing') {
+      const picked = this.items.update(dt, worldSpeed, this.distance, this.player.x, this.spawner.active);
+      if (picked) this.pickUp(picked);
       for (const v of this.spawner.active) {
-        if (!this.god && v.hits(this.player.x, PLAYER_HALF_W, PLAYER_HALF_D)) {
-          this.die(v);
-          break;
+        if (this.god || v.knocked || !v.hits(this.player.x, PLAYER_HALF_W, PLAYER_HALF_D)) continue;
+        if (this.boostT > 0) {
+          // boosted: regular villains go flying, event obstacles are simply ridden through
+          if (v.id < 100) {
+            v.knockOut(v.x >= this.player.x ? 1 : -1);
+            audio.bonk();
+          }
+          continue;
         }
+        if (this.player.invulnT > 0) continue;
+        if (this.lives > 1) {
+          this.hurt();
+          continue;
+        }
+        this.die(v);
+        break;
       }
-      this.ui.setWarning(this.spawner.warningText);
+      this.flashT = Math.max(0, this.flashT - dt);
+      // hazard warnings first; item / helmet messages fill in otherwise
+      this.ui.setWarning(this.spawner.warningText ?? (this.flashT > 0 ? this.flashText : null));
       this.ui.updateHud(this.distance, this.speed);
     }
 

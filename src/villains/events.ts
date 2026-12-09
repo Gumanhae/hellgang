@@ -272,6 +272,11 @@ export class StrayDog extends Villain {
     super.update(dt, ctx);
   }
 
+  /** Seconds of chasing left (0 once it gives up). */
+  get timeLeft() {
+    return this.phase === 'retreat' ? 0 : Math.max(0, StrayDog.DURATION - this.t);
+  }
+
   get jumpCount() {
     return this.jumps;
   }

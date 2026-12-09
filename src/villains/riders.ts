@@ -11,7 +11,7 @@ import {
   type KickboardModel,
   type SurreyModel,
 } from "../models/props";
-import { Villain, type Box, type Ctx, type DeathInfo } from "./base";
+import { Villain, type Ctx, type DeathInfo } from "./base";
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
@@ -652,91 +652,6 @@ export class FamilyBike extends Villain {
       emoji: "🚲",
       title: "4인승 자전거",
       reason: "도로를 꽉 채운 가족 자전거의 뒤 범퍼에 박았습니다",
-    };
-  }
-}
-
-// 16. 유저가 옆을 지나갈 때 발차기를 하는 자전거 ---------------------------------------
-export class KickerBike extends Villain {
-  readonly id = 16;
-  readonly name = "발차기 자전거";
-  private readonly b: SameWayBike;
-  private phase: "ride" | "tell" | "kick" | "done" = "ride";
-  private pt = 0;
-  /** Side the kick goes to (toward the player). */
-  private s = 1;
-  private static readonly TELL = 0.3;
-  private static readonly KICK = 0.45;
-  private readonly body: Box = { dx: 0, dz: 0, hw: 0.3, hd: 0.8 };
-
-  constructor() {
-    super();
-    const p = new Person({ shirt: 0x2d3436, pants: 0x111111, cap: 0xd63031 });
-    this.b = new SameWayBike(makeBike(pick(PALETTE.bike)), p);
-    this.group.add(this.b.root);
-  }
-
-  spawn(_ctx: Ctx, z: number) {
-    this.x = rand(-1.8, 1.8);
-    this.z = z;
-    this.ownSpeed = -rand(3, 4.5);
-    this.phase = "ride";
-    this.pt = 0;
-    this.boxes = [this.body];
-    this.b.root.rotation.set(0, 0, 0);
-    this.b.rider.head.rotation.y = 0;
-    for (const leg of [this.b.rider.legL, this.b.rider.legR]) leg.rotation.z = 0;
-  }
-
-  protected animate(dt: number, ctx: Ctx) {
-    this.b.spin(dt, -this.ownSpeed);
-    const r = this.b.rider;
-    const leg = this.s > 0 ? r.legR : r.legL;
-    if (this.phase === "ride") {
-      // closing speed: time the kick so it lands as the player comes alongside
-      const rel = ctx.speed + this.ownSpeed;
-      const near = Math.abs(ctx.playerX - this.x) < 1.8;
-      if (near && this.z < 0 && this.z > -(rel * KickerBike.TELL + 0.3)) {
-        this.phase = "tell";
-        this.pt = 0;
-        this.s = ctx.playerX >= this.x ? 1 : -1;
-      }
-    } else if (this.phase === "tell") {
-      // glances back and cocks the leg
-      this.pt += dt;
-      r.head.rotation.y = -this.s * 1.1;
-      const legT = this.s > 0 ? r.legR : r.legL;
-      legT.rotation.x = 1.7;
-      legT.rotation.z = this.s * 0.3;
-      this.b.root.rotation.z = this.s * 0.08;
-      if (this.pt >= KickerBike.TELL) {
-        this.phase = "kick";
-        this.pt = 0;
-        this.boxes = [this.body, { dx: this.s * 0.8, dz: 0.1, hw: 0.5, hd: 0.35 }];
-        ctx.audio.hiyah();
-        ctx.audio.whoosh();
-      }
-    } else if (this.phase === "kick") {
-      this.pt += dt;
-      leg.rotation.x = 0.3;
-      leg.rotation.z = this.s * 1.45;
-      this.b.root.rotation.z = -this.s * 0.15;
-      if (this.pt >= KickerBike.KICK) {
-        this.phase = "done";
-        this.boxes = [this.body];
-        leg.rotation.z = 0;
-        this.b.root.rotation.z = 0;
-      }
-    } else {
-      r.head.rotation.y *= Math.max(0, 1 - dt * 4);
-    }
-  }
-
-  death(): DeathInfo {
-    return {
-      emoji: "🦵",
-      title: "발차기 자전거",
-      reason: "옆을 지나가다 자전거 탄 사람의 옆차기를 맞았습니다",
     };
   }
 }

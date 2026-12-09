@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DESPAWN_Z, SPAWN_Z } from './config';
-import { EventDirector } from './events';
+import { EventDirector, type SpawnMode } from './events';
 import type { Ctx, Villain } from './villains/base';
 import { VILLAIN_BY_ID, VILLAINS, type VillainDef } from './villains';
 
@@ -11,6 +11,7 @@ export class Spawner {
   private nextAt = 0;
   private readonly forced: number | null;
   readonly events: EventDirector;
+  private lastMode: SpawnMode = 'none';
 
   constructor(private readonly scene: THREE.Scene) {
     const q = new URLSearchParams(location.search).get('villain');
@@ -30,12 +31,14 @@ export class Spawner {
     for (const d of VILLAINS) if (d.unlock === 0) this.unlocked.add(d.id);
     this.nextAt = 45;
     this.events.reset();
+    this.lastMode = 'none';
   }
 
   /** First active villain's warning banner text, if any. */
   get warningText(): string | null {
     // villain warnings (e.g. an overtaking peloton) beat the event's progress banner
     for (const v of this.active) {
+      if (v.knocked) continue;
       const w = v.warning();
       if (w) return w;
     }
@@ -45,6 +48,11 @@ export class Spawner {
   update(dt: number, ctx: Ctx, distance: number) {
     this.events.update(ctx, distance);
     const mode = this.events.mode;
+    // an event just let go of the road: bring the next villain in right away, not after the stretched gap
+    if (mode === 'none' && this.lastMode !== 'none') {
+      this.nextAt = Math.min(this.nextAt, distance + 6 + Math.random() * 6);
+    }
+    this.lastMode = mode;
 
     if (this.forced === null) {
       for (const d of VILLAINS) {

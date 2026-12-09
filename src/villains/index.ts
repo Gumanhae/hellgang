@@ -1,7 +1,7 @@
 import type { Villain } from './base';
 import { CutInRunner, EarbudWanderer, FlyingKicker, LeashWalker, Photographer, Pigeons, RunningCrew } from './pedestrians';
 import { GranfondoRider, MarathonRunner, PelotonCrash, StrayDog, WrongWayCar } from './events';
-import { BrakeChecker, DrunkRider, FamilyBike, Fixie, Jatobai, KickboardDuo, KickerBike, Peloton, WrongWay } from './riders';
+import { BrakeChecker, DrunkRider, FamilyBike, Fixie, Jatobai, KickboardDuo, Peloton, WrongWay } from './riders';
 
 export interface VillainDef {
   id: number;
@@ -36,7 +36,6 @@ export const VILLAINS: VillainDef[] = [
   { id: 8, name: '목줄 빌런', unlock: 1700, weight: 0.8, wide: true, make: () => new LeashWalker() },
   { id: 12, name: '2인 탑승 킥보드', unlock: 1900, weight: 0.9, make: () => new KickboardDuo() },
   { id: 9, name: '날라차기 빌런', unlock: 2100, weight: 0.8, hard: true, make: () => new FlyingKicker() },
-  { id: 16, name: '발차기 자전거', unlock: 2300, weight: 0.8, hard: true, make: () => new KickerBike() },
   { id: 10, name: '자토바이', unlock: 2600, weight: 0.7, hard: true, fast: true, make: () => new Jatobai() },
   { id: 11, name: '펠로톤', unlock: 3000, weight: 0.6, hard: true, behind: true, make: () => new Peloton() },
 ];

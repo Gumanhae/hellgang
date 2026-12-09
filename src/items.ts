@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+import { DESPAWN_Z, PLAYER_HALF_D, PLAYER_HALF_W, SPAWN_Z } from './config';
+import { makeBanana, makeGel, makeHelmet } from './models/props';
+import type { Villain } from './villains/base';
+
+/** 1 power gel / banana, 2 helmet. */
+export type ItemKind = 1 | 2;
+const KINDS: ItemKind[] = [1, 2];
+
+export const ITEM_LABEL: Record<ItemKind, string> = {
+  1: '⚡ 파워 부스트! 5초 무적',
+  2: '⛑️ 헬멧 추가!',
+};
+
+const EVERY = 2500; // m between items
+const PICK_HW = 0.45; // item half-width for pickup
+
+interface Item {
+  kind: ItemKind;
+  root: THREE.Group;
+  model: THREE.Group;
+  x: number;
+  z: number;
+  prevZ: number;
+  active: boolean;
+}
+
+/** Drops one helpful item on the road every 2500m. */
+export class ItemSpawner {
+  private readonly items: Item[] = [];
+  private nextAt = EVERY;
+  private readonly forced: ItemKind | null;
+  private t = 0;
+
+  constructor(private readonly scene: THREE.Scene) {
+    const n = Number(new URLSearchParams(location.search).get('item'));
+    this.forced = KINDS.includes(n as ItemKind) ? (n as ItemKind) : null;
+  }
+
+  reset() {
+    this.nextAt = this.forced ? 100 : EVERY;
+    for (const it of this.items) this.hide(it);
+  }
+
+  /** Moves items with the road; returns the kind picked up this frame, if any. */
+  update(dt: number, speed: number, distance: number, playerX: number, villains: readonly Villain[]): ItemKind | null {
+    this.t += dt;
+    if (distance >= this.nextAt) {
+      this.spawn(this.forced ?? KINDS[Math.floor(Math.random() * KINDS.length)], villains);
+      this.nextAt += this.forced ? 500 : EVERY;
+    }
+    let picked: ItemKind | null = null;
+    for (const it of this.items) {
+      if (!it.active) continue;
+      it.prevZ = it.z;
+      it.z += speed * dt;
+      it.root.position.z = it.z;
+      it.model.position.y = 0.9 + Math.sin(this.t * 3) * 0.12;
+      it.model.rotation.y += dt * 2.2;
+      // swept pickup test against the player at z = 0
+      const z0 = Math.min(it.prevZ, it.z);
+      const z1 = Math.max(it.prevZ, it.z);
+      const touching = Math.abs(it.x - playerX) < PICK_HW + PLAYER_HALF_W && z0 - 0.3 < PLAYER_HALF_D && z1 + 0.3 > -PLAYER_HALF_D;
+      if (touching && picked === null) {
+        picked = it.kind;
+        this.hide(it);
+      } else if (it.z > DESPAWN_Z) {
+        this.hide(it);
+      }
+    }
+    return picked;
+  }
+
+  private spawn(kind: ItemKind, villains: readonly Villain[]) {
+    // a spot on the road that no villain near the spawn line covers
+    const free = (x: number) =>
+      !villains.some((v) =>
+        v.boxes.some((b) => Math.abs(v.z + b.dz - SPAWN_Z) < b.hd + 6 && Math.abs(v.x + b.dx - x) < b.hw + 0.8),
+      );
+    const spots = [-2.2, -1.65, -1.1, -0.55, 0, 0.55, 1.1, 1.65, 2.2].filter(free);
+    const x = spots.length ? spots[Math.floor(Math.random() * spots.length)] : (Math.random() - 0.5) * 4.4;
+
+    let it = this.items.find((i) => !i.active && i.kind === kind);
+    if (!it) {
+      const root = new THREE.Group();
+      const model = kind === 1 ? (Math.random() < 0.5 ? makeGel() : makeBanana()) : makeHelmet();
+      // a glowing disc on the asphalt so the item reads from far away
+      const glow = new THREE.Mesh(
+        new THREE.CircleGeometry(0.75, 24),
+        new THREE.MeshBasicMaterial({ color: kind === 1 ? 0xffe066 : 0xff8fa3, transparent: true, opacity: 0.55, depthWrite: false }),
+      );
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.y = 0.03;
+      root.add(glow, model);
+      this.scene.add(root);
+      it = { kind, root, model, x: 0, z: 0, prevZ: 0, active: false };
+      this.items.push(it);
+    }
+    it.active = true;
+    it.x = x;
+    it.z = it.prevZ = SPAWN_Z;
+    it.root.position.set(x, 0, SPAWN_Z);
+    it.root.visible = true;
+  }
+
+  private hide(it: Item) {
+    it.active = false;
+    it.root.visible = false;
+  }
+}
