@@ -1,0 +1,186 @@
+import { SPAWN_Z } from './config';
+import type { Ctx, Villain } from './villains/base';
+import type { GranfondoRider, MarathonRunner } from './villains/events';
+import { VILLAIN_BY_ID } from './villains';
+
+/** How the regular spawner behaves while an event runs. */
+export type SpawnMode = 'none' | 'reduce' | 'off';
+
+export interface EventHost {
+  readonly active: Villain[];
+  spawnExtra(id: number, ctx: Ctx): Villain;
+}
+
+export const EVENT_NAMES: Record<number, string> = {
+  1: '역주행 차량',
+  2: '마라톤 대회',
+  3: '들개 추격',
+  4: '펠로톤 사고',
+  5: '한강 그란폰도',
+};
+const EVENT_IDS = [1, 2, 3, 4, 5];
+/** Event → its actor villain id. */
+const ACTOR: Record<number, number> = { 1: 101, 2: 102, 3: 103, 4: 104, 5: 105 };
+const PELOTON = 11;
+
+const FIRST = 1000; // m of the first event
+const EVERY = 1000; // m between events
+const COURSE_LEN = 500; // marathon / granfondo length
+const LANES = [-2.4, -1.2, 0, 1.2, 2.4];
+
+/** Mass-participation events: their own traffic only, in waves. */
+interface Course {
+  actor: number;
+  banner: string;
+  /** m of player travel between waves. */
+  every: [number, number];
+  /** Most lanes one wave may take. */
+  maxBlocked: number;
+}
+const COURSES: Record<number, Course> = {
+  2: { actor: 102, banner: '🏃 마라톤 대회 진행 중!', every: [8, 12], maxBlocked: 3 },
+  5: { actor: 105, banner: '🚴 한강 그란폰도 진행 중!', every: [12, 16], maxBlocked: 2 },
+};
+
+/** Opens a special event at 1000m, then every 1000m (never the same one twice in a row). */
+export class EventDirector {
+  mode: SpawnMode = 'none';
+  /** Banner text owned by the event itself (actors' own warnings take priority over it). */
+  banner: string | null = null;
+  private current = 0;
+  /** Event picked for the current mark, kept while it waits for a clear road. */
+  private pending = 0;
+  private last = 0;
+  private nextAt = FIRST;
+  private actor: Villain | null = null;
+  private courseEnd = 0;
+  private nextWave = 0;
+  private nextOvertake = 0;
+  private openPrev = LANES.map(() => true);
+  private readonly forced: number | null;
+
+  constructor(
+    private readonly host: EventHost,
+    private readonly enabled: boolean,
+  ) {
+    const n = Number(new URLSearchParams(location.search).get('event'));
+    this.forced = EVENT_IDS.includes(n) ? n : null;
+  }
+
+  get running() {
+    return this.current;
+  }
+
+  reset() {
+    this.current = 0;
+    this.pending = 0;
+    this.last = 0;
+    this.nextAt = this.forced ? 60 : FIRST;
+    this.actor = null;
+    this.mode = 'none';
+    this.banner = null;
+  }
+
+  update(ctx: Ctx, distance: number) {
+    if (!this.enabled) return;
+    if (this.current === 0) {
+      if (distance >= this.nextAt) {
+        // pick once per mark; if the road isn't clear for it yet, the same event waits
+        if (!this.pending) this.pending = this.forced ?? this.pick();
+        if (this.start(this.pending, ctx, distance)) {
+          this.pending = 0;
+          this.nextAt += EVERY;
+        }
+      }
+      return;
+    }
+    const course = COURSES[this.current];
+    if (course) this.course(course, ctx, distance);
+    else if (this.actor && !this.actor.active) this.finish(distance);
+  }
+
+  private pick() {
+    const options = EVENT_IDS.filter((e) => e !== this.last);
+    return options[Math.floor(Math.random() * options.length)];
+  }
+
+  /** Starts event `id`, or returns false to retry next frame (road not clear for it yet). */
+  private start(id: number, ctx: Ctx, distance: number): boolean {
+    const ahead = this.host.active.filter((v) => v.z < -8);
+    const wideAhead = ahead.some((v) => VILLAIN_BY_ID.get(v.id)?.wide);
+    const fastAhead = ahead.some((v) => VILLAIN_BY_ID.get(v.id)?.fast);
+    const behindNow = this.host.active.some((v) => VILLAIN_BY_ID.get(v.id)?.behind && v.warning() !== null);
+    if (id === 1 && (wideAhead || fastAhead)) return false;
+    if (id === 4 && (wideAhead || behindNow)) return false;
+
+    this.current = id;
+    this.banner = null;
+    if (COURSES[id]) {
+      // the course takes over the bike road: no regular villains for its whole length
+      this.mode = 'off';
+      this.courseEnd = distance + COURSE_LEN;
+      this.nextWave = distance;
+      this.nextOvertake = distance + 150 + Math.random() * 50;
+      this.openPrev = LANES.map(() => true);
+      this.actor = null;
+      ctx.audio.whistle();
+    } else {
+      this.mode = 'reduce';
+      this.actor = this.host.spawnExtra(ACTOR[id], ctx);
+    }
+    return true;
+  }
+
+  private course(c: Course, ctx: Ctx, distance: number) {
+    if (distance < this.courseEnd) {
+      this.banner = `${c.banner} 남은 거리 ${Math.ceil(this.courseEnd - distance)}m`;
+      if (distance >= this.nextWave) {
+        this.wave(c, ctx);
+        this.nextWave = distance + c.every[0] + Math.random() * (c.every[1] - c.every[0]);
+      }
+      // granfondo: now and then a fast group comes through from behind
+      if (this.current === 5 && distance >= this.nextOvertake && !this.overtaker()) {
+        this.host.spawnExtra(PELOTON, ctx);
+        this.nextOvertake = distance + 150 + Math.random() * 50;
+      }
+      return;
+    }
+    this.banner = null;
+    // course closed: wait for the last participants (and an overtaker still coming past) to clear
+    if (!this.overtaker() && !this.host.active.some((v) => v.id === c.actor)) this.finish(distance);
+  }
+
+  /** The overtaking group while it is still coming past the player. */
+  private overtaker(): Villain | undefined {
+    return this.host.active.find((v) => v.id === PELOTON && v.warning() !== null);
+  }
+
+  /** Up to `maxBlocked` participants in distinct lanes, always keeping a lane open that was open in the last wave too. */
+  private wave(c: Course, ctx: Ctx) {
+    const all = LANES.map((_, i) => i);
+    // stay out of the overtaking group's side while it comes through
+    const p = this.overtaker();
+    const usable = p ? all.filter((i) => Math.sign(LANES[i]) !== Math.sign(p.x)) : all;
+    const keep = all.filter((i) => this.openPrev[i]);
+    const safe = keep[Math.floor(Math.random() * keep.length)];
+    const candidates = usable.filter((i) => i !== safe);
+    const n = Math.min(candidates.length, 1 + Math.floor(Math.random() * c.maxBlocked));
+    const blocked = new Set<number>();
+    while (blocked.size < n) blocked.add(candidates[Math.floor(Math.random() * candidates.length)]);
+    this.openPrev = LANES.map((_, i) => !blocked.has(i));
+    for (const i of blocked) {
+      const r = this.host.spawnExtra(c.actor, ctx) as MarathonRunner | GranfondoRider;
+      r.place(LANES[i] + (Math.random() - 0.5) * 0.3, SPAWN_Z + (Math.random() - 0.5) * 1.5);
+    }
+  }
+
+  private finish(distance: number) {
+    this.last = this.current;
+    this.current = 0;
+    this.actor = null;
+    this.mode = 'none';
+    this.banner = null;
+    // a long event can run past the next mark: leave a breather before the next one
+    if (this.nextAt < distance + 300) this.nextAt = distance + 300;
+  }
+}

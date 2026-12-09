@@ -1,11 +1,12 @@
 import { audio } from './audio';
-import { MAX_SPEED, PLAYER_HALF_D, PLAYER_HALF_W, SPEED_RAMP, START_SPEED } from './config';
+import { KMH, MAX_SPEED, PLAYER_HALF_D, PLAYER_HALF_W, SPEED_RAMP, START_SPEED } from './config';
 import { Input } from './input';
 import { Player } from './player';
 import { Stage } from './scene';
 import { Spawner } from './spawner';
 import { UI } from './ui';
 import type { Ctx, Villain } from './villains/base';
+import { Wind } from './wind';
 import { World } from './world';
 
 type State = 'title' | 'playing' | 'dying' | 'over';
@@ -13,6 +14,7 @@ type State = 'title' | 'playing' | 'dying' | 'over';
 export class Game {
   private readonly stage: Stage;
   private readonly world: World;
+  private readonly wind: Wind;
   private readonly player: Player;
   private readonly input: Input;
   private readonly spawner: Spawner;
@@ -29,6 +31,7 @@ export class Game {
   constructor(container: HTMLElement) {
     this.stage = new Stage(container);
     this.world = new World(this.stage.scene);
+    this.wind = new Wind(this.stage.scene);
     this.player = new Player(this.stage.scene);
     this.input = new Input(container);
     this.spawner = new Spawner(this.stage.scene);
@@ -40,11 +43,6 @@ export class Game {
       audio.muted,
     );
     this.ctx = { speed: this.speed, playerX: 0, time: 0, audio };
-
-    this.spawner.onUnlock = (def) => {
-      this.ui.showToast(`<span class="new">NEW!</span>${def.name} 출현`);
-      audio.unlockJingle();
-    };
 
     this.input.onAction = () => {
       if (this.state === 'playing') audio.bell();
@@ -89,7 +87,7 @@ export class Game {
     this.stage.addShake(0.9);
     audio.stopMusic();
     audio.crash();
-    this.ui.setWarning(false);
+    this.ui.setWarning(null);
   }
 
   private frame(now: number) {
@@ -142,11 +140,13 @@ export class Game {
           break;
         }
       }
-      this.ui.setWarning(this.spawner.jatobaiIncoming);
+      this.ui.setWarning(this.spawner.warningText);
       this.ui.updateHud(this.distance, this.speed);
     }
 
     const ratio = (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
     this.stage.follow(this.player.x, realDt, this.state === 'playing' ? ratio : 0);
+    // speed lines past 50 km/h
+    this.wind.update(dt, worldSpeed, this.state === 'playing' ? this.speed * KMH : 0, this.stage.camera.position.x);
   }
 }

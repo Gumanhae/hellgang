@@ -97,8 +97,15 @@ export class SoundEngine {
     this.noise(0.05, 0.2, 3000, 'highpass', 0.07);
   }
 
-  thump(vol = 0.5) {
-    this.tone(90, 0.22, 'sine', vol, 0, undefined, 40);
+  /** Squealing bike brakes. */
+  screech() {
+    this.tone(2300, 0.45, 'sawtooth', 0.045, 0, undefined, 1700);
+    this.tone(2900, 0.4, 'square', 0.025, 0.02, undefined, 2200);
+  }
+
+  /** A pigeon flock taking off. */
+  flutter() {
+    for (let i = 0; i < 5; i++) this.noise(0.12, 0.12, 1400 + i * 200, 'bandpass', i * 0.06);
   }
 
   whoosh() {
@@ -120,8 +127,18 @@ export class SoundEngine {
     this.tone(880, 0.6, 'triangle', 0.12, 0.05, undefined, 110);
   }
 
-  unlockJingle() {
-    [784, 988, 1175].forEach((f, i) => this.tone(f, 0.15, 'square', 0.06, i * 0.08));
+  /** A pile-up somewhere up the road: muffled crunch and a bell knocked ringing. */
+  crashFar() {
+    this.noise(0.5, 0.28, 900);
+    this.tone(140, 0.4, 'sine', 0.25, 0, undefined, 50);
+    this.tone(2350, 0.5, 'sine', 0.06, 0.12);
+    this.noise(0.3, 0.15, 2400, 'bandpass', 0.18);
+  }
+
+  /** Race marshal's whistle. */
+  whistle() {
+    this.tone(2700, 0.18, 'square', 0.05, 0, undefined, 2900);
+    this.tone(2700, 0.45, 'square', 0.05, 0.24, undefined, 2900);
   }
 
   gameOverJingle() {

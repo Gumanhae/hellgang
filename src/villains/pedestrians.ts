@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ROAD_HALF } from '../config';
 import { box, cyl, mat, pick, rand } from '../models/common';
 import { Person } from '../models/person';
-import { makeDog, makePhone, makeSpeaker, type DogModel } from '../models/props';
+import { makeDog, makePhone, makePigeon, type DogModel, type PigeonModel } from '../models/props';
 import { Villain, type Ctx, type DeathInfo } from './base';
 
 const side = () => (Math.random() < 0.5 ? -1 : 1);
@@ -113,87 +113,86 @@ export class RunningCrew extends Villain {
   }
 }
 
-// 3. 블루투스 스피커 / 상의 탈의 ---------------------------------------------------
-export class SpeakerGuy extends Villain {
+// 3. 블루투스 이어폰 끼고 불규칙하게 움직이는 러너 --------------------------------------
+export class EarbudWanderer extends Villain {
   readonly id = 3;
-  readonly name = '스피커·웃통 빌런';
-  private readonly clothed = new Person({ shirt: 0xff9f43, cap: 0x222222 });
-  private readonly naked = new Person({ shirtless: true, pants: 0x3b4b6b });
-  private readonly speakers: THREE.Group[] = [];
+  readonly name = '이어폰 러너';
+  private readonly runner = new Person({ cap: pick([null, 0x222222, 0xffffff]) });
   private readonly notes: THREE.Object3D[] = [];
-  private variant = 0; // 0 speaker, 1 shirtless, 2 shirtless + speaker
-  private baseX = 0;
-  private beatT = 0;
+  /** hold: keeps its line · tell: leans for a beat · move: swerves to `target` */
+  private state: 'hold' | 'tell' | 'move' = 'hold';
+  private timer = 0;
+  private target = 0;
+  private dir = 0;
 
   constructor() {
     super();
-    for (const p of [this.clothed, this.naked]) {
-      const sp = makeSpeaker();
-      sp.position.set(0.05, 0.3, -0.05);
-      sp.rotation.set(0, 0, 0.2);
-      p.armR.rotation.z = 2.7; // speaker hoisted on the shoulder
-      p.handR.add(sp);
-      this.speakers.push(sp);
-      this.group.add(p.root);
-    }
-    for (let i = 0; i < 4; i++) {
+    const buds = box(0.56, 0.08, 0.1, 0xffffff, false);
+    buds.position.y = -0.02;
+    this.runner.head.add(buds);
+    this.group.add(this.runner.root);
+    for (let i = 0; i < 3; i++) {
       const n = new THREE.Group();
-      const head = box(0.14, 0.11, 0.05, 0x2d3436, false);
-      const stem = box(0.03, 0.3, 0.03, 0x2d3436, false);
-      stem.position.set(0.06, 0.15, 0);
+      const head = box(0.1, 0.08, 0.04, 0x6c5ce7, false);
+      const stem = box(0.025, 0.22, 0.025, 0x6c5ce7, false);
+      stem.position.set(0.045, 0.11, 0);
       n.add(head, stem);
       this.group.add(n);
       this.notes.push(n);
     }
-    this.boxes = [{ dx: 0, dz: 0, hw: 0.38, hd: 0.25 }];
+    this.boxes = [{ dx: 0, dz: 0, hw: 0.32, hd: 0.25 }];
   }
 
   spawn(_ctx: Ctx, z: number) {
-    this.variant = Math.floor(Math.random() * 3);
-    this.clothed.root.visible = this.variant === 0;
-    this.naked.root.visible = this.variant !== 0;
-    this.speakers[1].visible = this.variant === 2;
-    this.naked.armR.rotation.z = this.variant === 2 ? 2.7 : 0;
-    this.baseX = rand(-1.8, 1.8);
-    this.x = this.baseX;
+    this.runner.body.rotation.z = 0;
+    this.x = rand(-2.2, 2.2);
     this.z = z;
-    this.ownSpeed = -1.4;
-    this.beatT = 0;
+    this.ownSpeed = -rand(2, 3);
+    this.state = 'hold';
+    this.timer = rand(0.4, 1.2);
   }
 
-  private get loud() {
-    return this.variant !== 1;
+  private lean(v: number) {
+    this.runner.body.rotation.z = -v * 0.08;
   }
 
-  protected animate(dt: number, ctx: Ctx) {
-    this.x = this.baseX + Math.sin(this.t * 1.1) * 0.75;
-    const p = this.variant === 0 ? this.clothed : this.naked;
-    p.stride(this.t * 5, 0.5);
-    if (this.variant === 0) p.armR.rotation.x = 0;
-    if (this.variant === 1) {
-      // proud arm swinging
-      p.armL.rotation.z = -0.5 - Math.sin(this.t * 5) * 0.2;
-      p.armR.rotation.z = 0.5 + Math.sin(this.t * 5) * 0.2;
-    }
-    this.notes.forEach((n, i) => {
-      n.visible = this.loud;
-      const k = (this.t * 0.8 + i / this.notes.length) % 1;
-      n.position.set(Math.sin(k * 6 + i) * 0.6, 1.9 + k * 1.6, 0);
-      n.scale.setScalar(1 - k * 0.5);
-    });
-    if (this.loud && this.z > -50 && this.z < 5) {
-      this.beatT -= dt;
-      if (this.beatT <= 0) {
-        this.beatT = 0.45;
-        ctx.audio.thump(0.15 + 0.35 * (1 - Math.min(1, Math.abs(this.z) / 50)));
+  protected animate(dt: number, _ctx: Ctx) {
+    this.runner.stride(this.t * 9, 0.7);
+
+    this.timer -= dt;
+    if (this.state === 'hold') {
+      this.lean(0);
+      if (this.timer <= 0) {
+        // pick a lane at least ~1m away so the swerve is noticeable
+        do this.target = rand(-2.3, 2.3);
+        while (Math.abs(this.target - this.x) < 1);
+        this.dir = Math.sign(this.target - this.x);
+        this.state = 'tell';
+        this.timer = 0.25;
+      }
+    } else if (this.state === 'tell') {
+      this.lean(this.dir * 1.2); // a little tell before the swerve
+      if (this.timer <= 0) this.state = 'move';
+    } else {
+      const step = 3.2 * dt;
+      const d = this.target - this.x;
+      this.x += Math.abs(d) <= step ? d : Math.sign(d) * step;
+      this.lean(this.dir * 3.2);
+      if (Math.abs(this.target - this.x) < 0.01) {
+        this.state = 'hold';
+        this.timer = rand(0.6, 1.6);
       }
     }
+
+    this.notes.forEach((n, i) => {
+      const k = (this.t * 0.7 + i / this.notes.length) % 1;
+      n.position.set(Math.sin(k * 6 + i * 2) * 0.35, 2.0 + k * 0.9, 0);
+      n.scale.setScalar(1 - k * 0.6);
+    });
   }
 
   death(): DeathInfo {
-    if (this.variant === 1)
-      return { emoji: '💪', title: '상의 탈의 빌런', reason: '눈부신 등근육에 시야를 잃었습니다' };
-    return { emoji: '🔊', title: '블루투스 스피커 빌런', reason: '풀볼륨 트로트 메들리에 정신을 잃었습니다' };
+    return { emoji: '🎧', title: '이어폰 러너', reason: '노캔 이어폰 낀 러너는 당신의 벨 소리를 듣지 못했습니다' };
   }
 }
 
@@ -203,7 +202,14 @@ export class CutInRunner extends Villain {
   readonly name = '갑툭튀 러너';
   private readonly p = new Person({ cap: pick([0xffffff, 0xff6b6b, null]) });
   private from = 1;
-  private crossing = false;
+  /** jog: alongside the road · cross: cutting in · pause: hesitating mid-road */
+  private phase: 'jog' | 'cross' | 'pause' = 'jog';
+  /** Seconds of warning the player gets: triggers at z = -(speed·lead + 3). */
+  private lead = 1.45;
+  private crossSpeed = 4.6;
+  /** x where a hesitating runner stops for a moment (null = no hesitation). */
+  private pauseAt: number | null = null;
+  private pauseT = 0;
 
   constructor() {
     super();
@@ -219,21 +225,46 @@ export class CutInRunner extends Villain {
     this.x = this.from * 4.6;
     this.z = z;
     this.ownSpeed = -2.5;
-    this.crossing = false;
+    this.phase = 'jog';
     this.p.root.rotation.y = 0;
+    this.p.body.rotation.z = 0;
+    // every runner cuts in differently: when, how fast, and whether they freeze halfway
+    this.lead = rand(0.75, 2.0);
+    this.crossSpeed = rand(3.5, 6.5);
+    this.pauseAt = Math.random() < 0.35 ? side() * rand(0.5, 2.0) : null;
+    this.pauseT = rand(0.3, 0.6);
   }
 
   protected animate(dt: number, ctx: Ctx) {
-    this.p.stride(this.t * 10, 0.8);
-    const trigger = -(ctx.speed * 1.45 + 3);
-    if (!this.crossing && this.z > trigger) {
-      this.crossing = true;
-      ctx.audio.whoosh();
-    }
-    if (this.crossing) {
+    const dir = -this.from;
+    if (this.phase === 'jog') {
+      this.p.stride(this.t * 10, 0.8);
+      if (this.z > -(ctx.speed * this.lead + 3)) {
+        this.phase = 'cross';
+        ctx.audio.whoosh();
+      }
+    } else if (this.phase === 'cross') {
+      this.p.stride(this.t * 12, 0.85);
       this.ownSpeed = -0.8;
-      const dir = -this.from;
-      if (Math.abs(this.x) < 5.5 || Math.sign(this.x) !== dir) this.x += dir * 4.6 * dt;
+      const prev = this.x;
+      if (Math.abs(this.x) < 5.5 || Math.sign(this.x) !== dir) this.x += dir * this.crossSpeed * dt;
+      // freeze when passing the hesitation point
+      if (this.pauseAt !== null && (prev - this.pauseAt) * (this.x - this.pauseAt) <= 0) {
+        this.x = this.pauseAt;
+        this.pauseAt = null;
+        this.phase = 'pause';
+      }
+    } else {
+      // "어? 어?" — stops dead, sways, then carries on
+      this.p.stride(0, 0);
+      this.p.body.rotation.z = Math.sin(this.t * 14) * 0.15;
+      this.pauseT -= dt;
+      if (this.pauseT <= 0) {
+        this.p.body.rotation.z = 0;
+        this.phase = 'cross';
+      }
+    }
+    if (this.phase !== 'jog') {
       // turn to face the direction of travel (diagonal)
       const target = -dir * Math.PI * 0.38;
       this.p.root.rotation.y += (target - this.p.root.rotation.y) * Math.min(1, dt * 10);
@@ -383,5 +414,89 @@ export class FlyingKicker extends Villain {
 
   death(): DeathInfo {
     return { emoji: '🦶', title: '날라차기 빌런', reason: '난데없는 날라차기에 정통으로 맞았습니다!' };
+  }
+}
+
+// 14. 다가가면 한꺼번에 날아올라 시야를 가리는 비둘기 떼 ---------------------------------
+interface Bird {
+  m: PigeonModel;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  peck: number;
+}
+
+export class Pigeons extends Villain {
+  readonly id = 14;
+  readonly name = '비둘기 떼';
+  private readonly birds: Bird[] = [];
+  private count = 7;
+  private flying = false;
+
+  constructor() {
+    super();
+    for (let i = 0; i < 9; i++) {
+      const m = makePigeon();
+      this.group.add(m.root);
+      this.birds.push({ m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, peck: 0 });
+    }
+    this.boxes = []; // harmless: they only get in your face
+  }
+
+  spawn(_ctx: Ctx, z: number) {
+    this.count = 6 + Math.floor(Math.random() * 4);
+    this.x = 0;
+    this.z = z;
+    this.ownSpeed = 0;
+    this.flying = false;
+    this.birds.forEach((b, i) => {
+      b.m.root.visible = i < this.count;
+      b.x = rand(-2.5, 2.5);
+      b.y = 0;
+      b.z = rand(-2.5, 2.5);
+      b.peck = rand(0, 10);
+      b.m.root.rotation.set(0, rand(-Math.PI, Math.PI), 0);
+      b.m.wingL.rotation.z = 0;
+      b.m.wingR.rotation.z = 0;
+    });
+  }
+
+  protected animate(dt: number, ctx: Ctx) {
+    if (!this.flying && this.z > -(ctx.speed * 0.7 + 6)) {
+      this.flying = true;
+      ctx.audio.flutter();
+      for (const b of this.birds) {
+        // burst up and back toward the camera, scattering sideways
+        b.vx = rand(-2.5, 2.5) + Math.sign(b.x) * 0.8;
+        b.vy = rand(3, 5.5);
+        b.vz = rand(4, 9);
+        b.m.root.rotation.set(0, Math.PI + rand(-0.6, 0.6), 0);
+      }
+    }
+    for (let i = 0; i < this.count; i++) {
+      const b = this.birds[i];
+      if (this.flying) {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.z += b.vz * dt;
+        b.vy = Math.max(0.6, b.vy - 2.2 * dt);
+        const flap = Math.sin(this.t * 38 + i) * 0.9;
+        b.m.wingL.rotation.z = flap;
+        b.m.wingR.rotation.z = -flap;
+        b.m.root.rotation.x = -0.35;
+      } else {
+        // bob and peck at crumbs
+        b.peck += dt * 6;
+        b.m.root.rotation.x = Math.max(0, Math.sin(b.peck)) * 0.45;
+      }
+      b.m.root.position.set(b.x, b.y, b.z);
+    }
+  }
+
+  death(): DeathInfo {
+    return { emoji: '🕊️', title: '비둘기 떼', reason: '비둘기에 놀라 중심을 잃었습니다' };
   }
 }

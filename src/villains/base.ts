@@ -33,6 +33,8 @@ export abstract class Villain {
   boxes: Box[] = [{ dx: 0, dz: 0, hw: 0.35, hd: 0.3 }];
   active = false;
   protected t = 0;
+  /** z before this frame's move, so very fast villains can't tunnel through the player. */
+  private prevZ = 0;
 
   /** Called when taken from the pool. Should set x, z and randomize looks. */
   abstract spawn(ctx: Ctx, z: number): void;
@@ -41,8 +43,21 @@ export abstract class Villain {
   /** Extra per-frame behavior (animations, lateral moves). */
   protected animate(_dt: number, _ctx: Ctx): void {}
 
+  /** Out of play: passed behind the camera, or (overtakers) left far ahead. */
+  isGone(despawnZ: number, farZ: number): boolean {
+    // only things moving away count: far-spawned oncoming traffic and overtakers from behind are still coming
+    if (this.z < farZ) return this.z < this.prevZ;
+    return this.z > despawnZ && this.z >= this.prevZ;
+  }
+
+  /** Text for the warning banner while this villain is a threat, or null. */
+  warning(): string | null {
+    return null;
+  }
+
   update(dt: number, ctx: Ctx) {
     this.t += dt;
+    this.prevZ = this.z;
     this.z += (ctx.speed + this.ownSpeed) * dt;
     this.animate(dt, ctx);
     this.group.position.x = this.x;
@@ -56,6 +71,7 @@ export abstract class Villain {
     this.group.position.y = 0;
     this.group.rotation.set(0, 0, 0);
     this.spawn(ctx, z);
+    this.prevZ = this.z;
     this.group.position.x = this.x;
     this.group.position.z = this.z;
   }
@@ -65,9 +81,13 @@ export abstract class Villain {
     this.group.visible = false;
   }
 
+  /** Swept test: the box's z range over the last frame (prevZ → z) against the player at z=0. */
   hits(px: number, phw: number, phd: number): boolean {
+    const z0 = Math.min(this.prevZ, this.z);
+    const z1 = Math.max(this.prevZ, this.z);
     for (const b of this.boxes) {
-      if (Math.abs(this.x + b.dx - px) < b.hw + phw && Math.abs(this.z + b.dz) < b.hd + phd) return true;
+      if (Math.abs(this.x + b.dx - px) >= b.hw + phw) continue;
+      if (z0 + b.dz - b.hd < phd && z1 + b.dz + b.hd > -phd) return true;
     }
     return false;
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ball, box, cyl, mat, rod } from './common';
+import { ball, box, cyl, mat, pick, rod } from './common';
 
 export interface BikeModel {
   root: THREE.Group;
@@ -56,18 +56,69 @@ export function makeBike(frame: number, opts: { basket?: boolean; fixie?: boolea
   return { root, wheels, seatY: seat.y + 0.07 };
 }
 
-export function makeSpeaker(): THREE.Group {
-  const g = new THREE.Group();
-  const body = box(0.5, 0.26, 0.24, 0x2f3640);
-  const c1 = cyl(0.09, 0.09, 0.02, 0x00d2d3, 10, false);
-  c1.rotation.x = Math.PI / 2;
-  c1.position.set(-0.13, 0, -0.125);
-  const c2 = c1.clone();
-  c2.position.x = 0.13;
-  const handle = box(0.36, 0.04, 0.04, 0x111111);
-  handle.position.y = 0.16;
-  g.add(body, c1, c2, handle);
-  return g;
+export interface KickboardModel {
+  root: THREE.Group;
+  wheels: THREE.Object3D[];
+  /** Top of the deck, where riders stand. */
+  deckY: number;
+}
+
+/** Rental e-kickboard facing -z: long deck, small wheels, tall stem. */
+export function makeKickboard(color: number): KickboardModel {
+  const root = new THREE.Group();
+  const wheels: THREE.Object3D[] = [];
+  for (const z of [-0.5, 0.5]) {
+    const w = new THREE.Group();
+    w.position.set(0, 0.1, z);
+    const tire = cyl(0.1, 0.1, 0.07, 0x1e1e1e, 10);
+    tire.rotation.z = Math.PI / 2;
+    const spoke = box(0.08, 0.16, 0.03, 0x9aa5b1, false);
+    w.add(tire, spoke);
+    root.add(w);
+    wheels.push(w);
+  }
+  const deck = box(0.2, 0.07, 1.05, color);
+  deck.position.y = 0.17;
+  const stem = rod(V(0, 0.2, -0.5), V(0, 1.1, -0.42), 0.035, color);
+  const bar = rod(V(-0.27, 1.1, -0.42), V(0.27, 1.1, -0.42), 0.025, 0x2d3436);
+  const light = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.04), mat(0xfff7c2, { emissive: 0xffee88 }));
+  light.position.set(0, 0.95, -0.47);
+  root.add(deck, stem, bar, light);
+  return { root, wheels, deckY: 0.205 };
+}
+
+export interface PigeonModel {
+  root: THREE.Group;
+  wingL: THREE.Object3D;
+  wingR: THREE.Object3D;
+}
+
+/** A plump little pigeon facing -z, feet at y=0. */
+export function makePigeon(): PigeonModel {
+  const root = new THREE.Group();
+  const grey = pick([0x8e9aaf, 0x7d8597, 0xa5a9b4, 0x5c677d]);
+  const body = ball(0.13, grey, 0);
+  body.scale.set(0.9, 0.85, 1.25);
+  body.position.y = 0.16;
+  const head = ball(0.075, 0x6c7a89, 0);
+  head.position.set(0, 0.3, -0.12);
+  const neck = box(0.1, 0.06, 0.06, 0x2ecc9a, false); // iridescent collar
+  neck.position.set(0, 0.25, -0.1);
+  const beak = box(0.03, 0.025, 0.06, 0xf6b93b, false);
+  beak.position.set(0, 0.29, -0.2);
+  const tail = box(0.12, 0.03, 0.14, 0x4b5563, false);
+  tail.position.set(0, 0.17, 0.18);
+  root.add(body, head, neck, beak, tail);
+  const wing = (s: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.09, 0.2, 0);
+    const w = box(0.22, 0.025, 0.2, grey, false);
+    w.position.x = s * 0.1;
+    pivot.add(w);
+    root.add(pivot);
+    return pivot;
+  };
+  return { root, wingL: wing(-1), wingR: wing(1) };
 }
 
 export function makePhone(glow = false): THREE.Mesh {
@@ -155,4 +206,138 @@ export function makeEMoto(color: number): BikeModel & { light: THREE.Mesh } {
   box2.position.set(0, 1.05, 0.55);
   root.add(battery, seat, fork, bar, light, box2);
   return { root, wheels, seatY: 0.9, light };
+}
+
+export interface SurreyModel {
+  root: THREE.Group;
+  wheels: THREE.Object3D[];
+  /** Seat top height; seats are at (±0.36, z) for z in `rows`. */
+  seatY: number;
+  rows: [number, number];
+}
+
+/** Han river rental family bike (2×2 seats under a striped canopy) facing -z. ~1.5m wide, 2.2m long. */
+export function makeSurrey(color: number): SurreyModel {
+  const root = new THREE.Group();
+  const wheels: THREE.Object3D[] = [];
+  const R = 0.27;
+  for (const x of [-0.68, 0.68]) {
+    for (const z of [-0.85, 0.85]) {
+      const w = new THREE.Group();
+      w.position.set(x, R, z);
+      const tire = cyl(R, R, 0.09, 0x222831, 12);
+      tire.rotation.z = Math.PI / 2;
+      const spoke = box(0.1, R * 1.7, 0.04, 0xcfd6e0, false);
+      w.add(tire, spoke);
+      root.add(w);
+      wheels.push(w);
+    }
+  }
+  const chassis = box(1.45, 0.1, 2.1, 0x57606f);
+  chassis.position.y = 0.42;
+  const footboard = box(1.3, 0.05, 1.7, 0x2f3542);
+  footboard.position.y = 0.3;
+  const bumper = box(1.5, 0.16, 0.12, color);
+  bumper.position.set(0, 0.5, -1.08);
+  const bumperB = bumper.clone();
+  bumperB.position.z = 1.08;
+  root.add(chassis, footboard, bumper, bumperB);
+  const rows: [number, number] = [-0.25, 0.55];
+  for (const z of rows) {
+    for (const x of [-0.36, 0.36]) {
+      const seat = box(0.42, 0.08, 0.36, 0x2d3436);
+      seat.position.set(x, 0.72, z);
+      const back = box(0.42, 0.4, 0.06, color);
+      back.position.set(x, 0.95, z + 0.2);
+      const post = cyl(0.03, 0.03, 0.3, 0x9aa5b1, 6);
+      post.position.set(x, 0.57, z);
+      root.add(seat, back, post);
+    }
+  }
+  // front handlebars for both front riders
+  const bar = rod(V(-0.6, 0.98, -0.7), V(0.6, 0.98, -0.7), 0.025, 0x2d3436);
+  const steer = rod(V(0, 0.47, -0.85), V(0, 0.98, -0.7), 0.03, 0x2d3436);
+  root.add(bar, steer);
+  // canopy: four poles and a striped roof
+  for (const x of [-0.68, 0.68]) {
+    for (const z of [-0.95, 0.95]) root.add(rod(V(x, 0.47, z), V(x, 1.95, z), 0.025, 0xdfe4ea));
+  }
+  const stripes = 5;
+  for (let i = 0; i < stripes; i++) {
+    const s = box(1.6 / stripes, 0.06, 2.25, i % 2 ? 0xffffff : color);
+    s.position.set(-0.8 + (i + 0.5) * (1.6 / stripes), 1.98, 0);
+    root.add(s);
+  }
+  return { root, wheels, seatY: 0.76, rows };
+}
+
+export interface CarModel {
+  root: THREE.Group;
+  wheels: THREE.Object3D[];
+  lights: THREE.Object3D;
+}
+
+/** A sedan or a small cab-over truck ("봉고") facing -z. ~2.3m wide, ~4.3m long. */
+export function makeCar(kind: 'sedan' | 'truck', color: number): CarModel {
+  const root = new THREE.Group();
+  const wheels: THREE.Object3D[] = [];
+  const R = 0.36;
+  for (const x of [-0.98, 0.98]) {
+    for (const z of [-1.35, 1.4]) {
+      const w = new THREE.Group();
+      w.position.set(x, R, z);
+      const tire = cyl(R, R, 0.26, 0x1e1e1e, 12);
+      tire.rotation.z = Math.PI / 2;
+      const hub = box(0.28, 0.3, 0.06, 0xb2bec3, false);
+      w.add(tire, hub);
+      root.add(w);
+      wheels.push(w);
+    }
+  }
+  const glass = 0x7ec8e3;
+  if (kind === 'sedan') {
+    const body = box(2.2, 0.62, 4.3, color);
+    body.position.y = 0.72;
+    const cabin = box(1.9, 0.58, 2.1, color);
+    cabin.position.set(0, 1.3, 0.25);
+    const wind = box(1.8, 0.48, 0.05, glass, false);
+    wind.position.set(0, 1.3, -0.82);
+    wind.rotation.x = -0.35;
+    const rear = wind.clone();
+    rear.position.z = 1.32;
+    rear.rotation.x = 0.35;
+    const sideL = box(0.04, 0.42, 1.8, glass, false);
+    sideL.position.set(-0.96, 1.32, 0.25);
+    const sideR = sideL.clone();
+    sideR.position.x = 0.96;
+    root.add(body, cabin, wind, rear, sideL, sideR);
+  } else {
+    // cab-over truck: tall cab at the front, open cargo bed behind
+    const cab = box(2.2, 1.55, 1.5, color);
+    cab.position.set(0, 1.2, -1.4);
+    const wind = box(1.9, 0.62, 0.05, glass, false);
+    wind.position.set(0, 1.55, -2.16);
+    const bed = box(2.25, 0.18, 2.75, 0x95a5a6);
+    bed.position.set(0, 0.75, 0.75);
+    const sL = box(0.08, 0.45, 2.75, 0xbdc3c7);
+    sL.position.set(-1.1, 1.05, 0.75);
+    const sR = sL.clone();
+    sR.position.x = 1.1;
+    const tail = box(2.25, 0.45, 0.08, 0xbdc3c7);
+    tail.position.set(0, 1.05, 2.1);
+    const cargo = box(1.3, 0.6, 1.0, 0xc8a165);
+    cargo.position.set(0.3, 1.15, 0.9);
+    root.add(cab, wind, bed, sL, sR, tail, cargo);
+  }
+  const front = -2.16;
+  const lights = new THREE.Group();
+  for (const x of [-0.78, 0.78]) {
+    const l = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.06), mat(0xfff7c2, { emissive: 0xffee88 }));
+    l.position.set(x, kind === 'sedan' ? 0.82 : 0.75, front);
+    lights.add(l);
+  }
+  const plate = box(0.52, 0.14, 0.03, 0xf5f6fa, false);
+  plate.position.set(0, 0.5, front - 0.01);
+  root.add(lights, plate);
+  return { root, wheels, lights };
 }

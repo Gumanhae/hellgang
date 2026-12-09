@@ -1,4 +1,4 @@
-import { BEST_KEY } from './config';
+import { BEST_KEY, KMH } from './config';
 import type { DeathInfo } from './villains/base';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,9 +11,7 @@ export class UI {
   private readonly title = $('title');
   private readonly over = $('gameover');
   private readonly warning = $('warning');
-  private readonly toast = $('toast');
   private readonly muteBtn = $<HTMLButtonElement>('mute');
-  private toastTimer: number | undefined;
   private lastDist = -1;
 
   best = Number(localStorage.getItem(BEST_KEY) ?? 0) || 0;
@@ -53,24 +51,14 @@ export class UI {
     if (d !== this.lastDist) {
       this.lastDist = d;
       this.hudDist.textContent = d.toLocaleString();
-      // game speed is exaggerated; show a bike-plausible number (≈24 → 66 km/h)
-      this.hudSpeed.textContent = `${Math.round(speed * 2.2)} km/h`;
+      this.hudSpeed.textContent = `${Math.round(speed * KMH)} km/h`;
     }
   }
 
-  setWarning(on: boolean) {
-    this.warning.classList.toggle('hidden', !on);
-  }
-
-  showToast(html: string) {
-    this.toast.innerHTML = html;
-    this.toast.classList.remove('hidden');
-    // restart the pop animation
-    this.toast.style.animation = 'none';
-    void this.toast.offsetWidth;
-    this.toast.style.animation = '';
-    window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toast.classList.add('hidden'), 2400);
+  /** Shows the blinking warning banner with `text`, or hides it for null. */
+  setWarning(text: string | null) {
+    if (text !== null && this.warning.textContent !== text) this.warning.textContent = text;
+    this.warning.classList.toggle('hidden', text === null);
   }
 
   /** Returns true if it's a new record. */
@@ -86,8 +74,7 @@ export class UI {
     $('go-reason').textContent = info.reason;
     $('go-distance').textContent = Math.floor(distance).toLocaleString();
     $('go-record').classList.toggle('hidden', !record);
-    this.setWarning(false);
-    this.toast.classList.add('hidden');
+    this.setWarning(null);
     this.over.classList.remove('hidden');
     return record;
   }
