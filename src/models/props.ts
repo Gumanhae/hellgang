@@ -176,6 +176,75 @@ export function makeDog(color: number): DogModel {
   return { root, legs, tail };
 }
 
+export interface DeerModel {
+  root: THREE.Group;
+  legs: THREE.Object3D[];
+  ears: THREE.Object3D[];
+  head: THREE.Object3D;
+}
+
+/** A water deer (고라니) facing -z: long legs, big ears, little tusks. About 1.2m tall. */
+export function makeDeer(color: number): DeerModel {
+  const root = new THREE.Group();
+  const body = box(0.3, 0.32, 0.72, color);
+  body.position.y = 0.78;
+  const belly = box(0.24, 0.08, 0.5, 0xf1e3c8, false);
+  belly.position.y = 0.6;
+  const neck = box(0.14, 0.34, 0.14, color);
+  neck.position.set(0, 0.98, -0.34);
+  neck.rotation.x = 0.45;
+  const head = new THREE.Group();
+  head.position.set(0, 1.14, -0.44);
+  const skull = ball(0.14, color, 1);
+  const snout = box(0.12, 0.1, 0.16, color);
+  snout.position.set(0, -0.04, -0.15);
+  const nose = box(0.07, 0.05, 0.03, 0x222222, false);
+  nose.position.set(0, -0.02, -0.24);
+  const eyeL = box(0.04, 0.04, 0.02, 0x111111, false);
+  eyeL.position.set(-0.09, 0.03, -0.1);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.09;
+  const tuskL = box(0.02, 0.09, 0.02, 0xffffff, false);
+  tuskL.position.set(-0.035, -0.13, -0.17);
+  const tuskR = tuskL.clone();
+  tuskR.position.x = 0.035;
+  head.add(skull, snout, nose, eyeL, eyeR, tuskL, tuskR);
+  const ears: THREE.Object3D[] = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.09, 0.1, 0.02);
+    const ear = box(0.07, 0.2, 0.05, color);
+    ear.position.y = 0.09;
+    const inner = box(0.04, 0.14, 0.02, 0xf8c9c0, false);
+    inner.position.set(0, 0.09, -0.03);
+    pivot.add(ear, inner);
+    pivot.rotation.z = s * -0.5;
+    head.add(pivot);
+    ears.push(pivot);
+  }
+  const tail = box(0.08, 0.08, 0.06, 0xffffff, false);
+  tail.position.set(0, 0.86, 0.38);
+  root.add(body, belly, neck, head, tail);
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [
+    [-0.1, -0.26],
+    [0.1, -0.26],
+    [-0.1, 0.26],
+    [0.1, 0.26],
+  ]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0.66, z);
+    const l = box(0.07, 0.66, 0.07, color);
+    l.position.y = -0.33;
+    const hoof = box(0.08, 0.06, 0.09, 0x3e2723, false);
+    hoof.position.y = -0.63;
+    pivot.add(l, hoof);
+    root.add(pivot);
+    legs.push(pivot);
+  }
+  return { root, legs, ears, head };
+}
+
 /** A scooter-ish e-bike ("자토바이"): fat tires, battery box, headlight. Faces -z. */
 export function makeEMoto(color: number): BikeModel & { light: THREE.Mesh } {
   const root = new THREE.Group();

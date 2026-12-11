@@ -14,11 +14,33 @@ export const ITEM_LABEL: Record<ItemKind, string> = {
 
 const EVERY = 2500; // m between items
 const PICK_HW = 0.45; // item half-width for pickup
+const ARROW_Y = 1.7; // tip of the marker arrow above the road
+
+/** A bright down-pointing arrow with a dark outline, floating above an item. Origin at the tip. */
+function makeArrow(color: number): THREE.Group {
+  const g = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({ color });
+  const edge = new THREE.MeshBasicMaterial({ color: 0x2b2d42, side: THREE.BackSide });
+  const head = new THREE.ConeGeometry(0.32, 0.45, 4);
+  const shaft = new THREE.BoxGeometry(0.2, 0.38, 0.2);
+  for (const [mat, s] of [[fill, 1], [edge, 1.22]] as const) {
+    const h = new THREE.Mesh(head, mat);
+    h.rotation.x = Math.PI;
+    h.position.y = 0.225;
+    h.scale.setScalar(s);
+    const b = new THREE.Mesh(shaft, mat);
+    b.position.y = 0.62;
+    b.scale.setScalar(s);
+    g.add(h, b);
+  }
+  return g;
+}
 
 interface Item {
   kind: ItemKind;
   root: THREE.Group;
   model: THREE.Group;
+  arrow: THREE.Group;
   x: number;
   z: number;
   prevZ: number;
@@ -57,6 +79,10 @@ export class ItemSpawner {
       it.root.position.z = it.z;
       it.model.position.y = 0.9 + Math.sin(this.t * 3) * 0.12;
       it.model.rotation.y += dt * 2.2;
+      // marker arrow: bounces, spins, and grows with distance so it reads from the horizon
+      it.arrow.position.y = ARROW_Y + Math.abs(Math.sin(this.t * 6)) * 0.3;
+      it.arrow.rotation.y += dt * 1.5;
+      it.arrow.scale.setScalar(1 + Math.max(0, -it.z) / 45);
       // swept pickup test against the player at z = 0
       const z0 = Math.min(it.prevZ, it.z);
       const z1 = Math.max(it.prevZ, it.z);
@@ -91,9 +117,10 @@ export class ItemSpawner {
       );
       glow.rotation.x = -Math.PI / 2;
       glow.position.y = 0.03;
-      root.add(glow, model);
+      const arrow = makeArrow(kind === 1 ? 0xffe066 : 0xff8fa3);
+      root.add(glow, model, arrow);
       this.scene.add(root);
-      it = { kind, root, model, x: 0, z: 0, prevZ: 0, active: false };
+      it = { kind, root, model, arrow, x: 0, z: 0, prevZ: 0, active: false };
       this.items.push(it);
     }
     it.active = true;

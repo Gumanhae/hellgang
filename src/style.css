@@ -95,7 +95,8 @@ body {
 /* ---------- warning ---------- */
 #warning {
   position: fixed;
-  top: 92px;
+  /* just above the horizon: in the sky, near where hazards appear, clear of the HUD */
+  top: max(25%, 100px);
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 18px;

@@ -1,6 +1,7 @@
 import { SPAWN_Z } from './config';
 import type { Ctx, Villain } from './villains/base';
 import type { GranfondoRider, MarathonRunner, PelotonCrash, StrayDog } from './villains/events';
+import type { Jatobai } from './villains/riders';
 import { VILLAIN_BY_ID } from './villains';
 
 /** How the regular spawner behaves while an event runs. */
@@ -17,11 +18,17 @@ export const EVENT_NAMES: Record<number, string> = {
   3: '들개 추격',
   4: '펠로톤 사고',
   5: '한강 그란폰도',
+  6: '자토바이 동호회',
 };
-const EVENT_IDS = [1, 2, 3, 4, 5];
+const EVENT_IDS = [1, 2, 3, 4, 5, 6];
 /** Event → its actor villain id. */
 const ACTOR: Record<number, number> = { 1: 101, 2: 102, 3: 103, 4: 104, 5: 105 };
 const PELOTON = 11;
+const JATOBAI = 10;
+/** Event 6: e-motos from one edge to the centre, one by one, then the same from the other edge. */
+const CLUB_LINE = [2.2, 1.65, 1.1, 0.55, 0];
+const CLUB_EVERY = 0.6; // s between riders
+const CLUB_SET_GAP = 1.8; // extra s between the two sets: time to switch sides
 
 const FIRST = 1000; // m of the first event
 const EVERY = 1000; // m between events
@@ -58,6 +65,10 @@ export class EventDirector {
   private actor: Villain | null = null;
   private carsLeft = 0;
   private nextCarT = 0;
+  /** Event 6: [x, launch time] of the riders still to come. */
+  private club: [number, number][] = [];
+  /** Events seen this run: unseen ones come first. */
+  private readonly seen = new Set<number>();
   private courseEnd = 0;
   private nextWave = 0;
   private nextOvertake = 0;
@@ -79,6 +90,8 @@ export class EventDirector {
   reset() {
     this.current = 0;
     this.carsLeft = 0;
+    this.club = [];
+    this.seen.clear();
     this.pending = 0;
     this.last = 0;
     this.nextAt = this.forced ? 60 : FIRST;
@@ -109,6 +122,12 @@ export class EventDirector {
         this.carsLeft--;
         this.nextCarT = ctx.time + CAR_EVERY;
       }
+    } else if (this.current === 6 && this.club.length > 0) {
+      if (ctx.time >= this.club[0][1]) {
+        const v = this.host.spawnExtra(JATOBAI, ctx) as Jatobai;
+        v.line(this.club.shift()![0]);
+        this.actor = v;
+      }
     } else if (this.actor && !this.actor.active) this.finish(distance);
     else if (this.mode !== 'none' && this.released()) this.mode = 'none';
   }
@@ -128,7 +147,9 @@ export class EventDirector {
   }
 
   private pick() {
-    const options = EVENT_IDS.filter((e) => e !== this.last);
+    // every event once first (in random order), then any — never the same twice in a row
+    const fresh = EVENT_IDS.filter((e) => e !== this.last && !this.seen.has(e));
+    const options = fresh.length ? fresh : EVENT_IDS.filter((e) => e !== this.last);
     return options[Math.floor(Math.random() * options.length)];
   }
 
@@ -138,12 +159,24 @@ export class EventDirector {
     const wideAhead = ahead.some((v) => VILLAIN_BY_ID.get(v.id)?.wide);
     const fastAhead = ahead.some((v) => VILLAIN_BY_ID.get(v.id)?.fast);
     const behindNow = this.host.active.some((v) => VILLAIN_BY_ID.get(v.id)?.behind && v.warning() !== null);
-    if (id === 1 && (wideAhead || fastAhead)) return false;
+    if ((id === 1 || id === 6) && (wideAhead || fastAhead)) return false;
     if (id === 4 && (wideAhead || behindNow)) return false;
 
     this.current = id;
+    this.seen.add(id);
     this.banner = null;
-    if (COURSES[id]) {
+    if (id === 6) {
+      // regular traffic keeps coming (the spawner's fairness rules keep road-blockers away from the club)
+      this.mode = 'none';
+      this.banner = '🛵 자토바이 동호회 출현!';
+      const s = Math.random() < 0.5 ? -1 : 1;
+      const t0 = ctx.time;
+      this.club = [
+        ...CLUB_LINE.map((x, i): [number, number] => [x * s, t0 + i * CLUB_EVERY]),
+        ...CLUB_LINE.map((x, i): [number, number] => [-x * s, t0 + (CLUB_LINE.length + i) * CLUB_EVERY + CLUB_SET_GAP]),
+      ];
+      this.actor = null;
+    } else if (COURSES[id]) {
       // the course takes over the bike road: no regular villains for its whole length
       this.mode = 'off';
       this.courseEnd = distance + COURSE_LEN;

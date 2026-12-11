@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ROAD_HALF } from '../config';
 import { box, cyl, mat, pick, rand } from '../models/common';
 import { Person } from '../models/person';
-import { makeDog, makePhone, makePigeon, type DogModel, type PigeonModel } from '../models/props';
+import { makeDeer, makeDog, makePhone, makePigeon, type DeerModel, type DogModel, type PigeonModel } from '../models/props';
 import { Villain, type Ctx, type DeathInfo } from './base';
 
 const side = () => (Math.random() < 0.5 ? -1 : 1);
@@ -498,5 +498,91 @@ export class Pigeons extends Villain {
 
   death(): DeathInfo {
     return { emoji: '🕊️', title: '비둘기 떼', reason: '비둘기에 놀라 중심을 잃었습니다' };
+  }
+}
+
+// 16. 풀숲에서 멈칫하다 유저에게 달려드는 고라니 ------------------------------------
+const DEER_RUN = 8; // m/s across the road: the dash starts just in time to meet the player at this pace
+const DEER_FREEZE = 0.35;
+
+export class WaterDeer extends Villain {
+  readonly id = 16;
+  readonly name = '고라니';
+  private readonly d: DeerModel = makeDeer(0xb08850);
+  private from = 1;
+  /** lurk: nibbling in the grass · freeze: ears up, dead still · dash: bounding across at the player */
+  private phase: 'lurk' | 'freeze' | 'dash' = 'lurk';
+  private pt = 0;
+  private vx = 0;
+
+  constructor() {
+    super();
+    this.group.add(this.d.root);
+    this.boxes = [{ dx: 0, dz: 0, hw: 0.35, hd: 0.35 }];
+  }
+
+  spawn(_ctx: Ctx, z: number) {
+    this.from = side();
+    this.x = this.from * 4.3;
+    this.z = z;
+    this.ownSpeed = 0;
+    this.phase = 'lurk';
+    this.pt = 0;
+    this.vx = 0;
+    this.d.root.position.y = 0;
+    this.d.root.rotation.y = this.from * Math.PI / 2; // facing the road
+    for (const l of this.d.legs) l.rotation.x = 0;
+  }
+
+  warning(): string | null {
+    return this.z < -1 && !this.knocked ? '🦌 고라니 출몰!' : null;
+  }
+
+  protected animate(dt: number, ctx: Ctx) {
+    this.pt += dt;
+    const d = this.d;
+    if (this.phase === 'lurk') {
+      // head bobbing down to graze, ears flicking
+      d.head.rotation.x = 0.5 + Math.sin(this.t * 3) * 0.35;
+      d.ears.forEach((e, i) => (e.rotation.x = Math.sin(this.t * 9 + i * 2) * 0.3));
+      const closing = ctx.speed + 4;
+      const across = Math.abs(Math.max(-2.4, Math.min(2.4, ctx.playerX)) - this.x);
+      const dash = Math.max(0.8, across / DEER_RUN);
+      if (this.z > -(closing * dash + ctx.speed * DEER_FREEZE + 1)) {
+        this.phase = 'freeze';
+        this.pt = 0;
+      }
+    } else if (this.phase === 'freeze') {
+      // "...!" head up, ears straight up, not a muscle moving
+      d.head.rotation.x = -0.15;
+      d.ears.forEach((e, i) => {
+        e.rotation.x = 0;
+        e.rotation.z = (i === 0 ? 1 : -1) * 0.05;
+      });
+      if (this.pt >= DEER_FREEZE) {
+        this.phase = 'dash';
+        this.pt = 0;
+        this.ownSpeed = 4;
+        // aim where the player is now, arriving about when it reaches the player's line
+        const aim = Math.max(-2.4, Math.min(2.4, ctx.playerX));
+        const t = Math.max(0.4, -this.z / (ctx.speed + this.ownSpeed));
+        const dir = -this.from;
+        this.vx = dir * Math.max(3, Math.min(14, Math.abs(aim - this.x) / t));
+        ctx.audio.whoosh();
+      }
+    } else {
+      // bounding gallop: all legs together, body hopping
+      const k = this.t * 13;
+      d.root.position.y = Math.abs(Math.sin(k)) * 0.35;
+      d.legs.forEach((l, i) => (l.rotation.x = (i < 2 ? -1 : 1) * Math.cos(k) * 0.7));
+      d.head.rotation.x = -0.1;
+      if (Math.abs(this.x) < 6.5) this.x += this.vx * dt;
+      else this.ownSpeed = 0;
+      d.root.rotation.y = Math.atan2(-this.vx, -this.ownSpeed);
+    }
+  }
+
+  death(): DeathInfo {
+    return { emoji: '🦌', title: '고라니', reason: '풀숲에서 튀어나온 고라니와 정면충돌했습니다' };
   }
 }

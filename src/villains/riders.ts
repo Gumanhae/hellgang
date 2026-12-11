@@ -318,6 +318,14 @@ export class Jatobai extends Villain {
     this.updateLane();
   }
 
+  /** Club ride (event 6): a fixed line and a shared speed, so the riders keep their order. */
+  line(x: number) {
+    this.x = x;
+    this.ownSpeed = 75;
+    this.group.position.x = x;
+    this.updateLane();
+  }
+
   /** Still ahead of the player → warning banner should be on. */
   get approaching() {
     return this.active && this.z < -2;
