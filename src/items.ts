@@ -8,7 +8,7 @@ export type ItemKind = 1 | 2;
 const KINDS: ItemKind[] = [1, 2];
 
 export const ITEM_LABEL: Record<ItemKind, string> = {
-  1: '⚡ 파워 부스트! 5초 무적',
+  1: '⚡ 파워 부스트! 7초 무적',
   2: '⛑️ 헬멧 추가!',
 };
 

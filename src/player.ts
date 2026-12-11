@@ -4,6 +4,7 @@ import { Person } from './models/person';
 import { makeBike, makeHelmet, type BikeModel } from './models/props';
 
 const HELMET_COLORS = [0xff4d6d, 0x4dabf7, 0x51cf66, 0xfcc419, 0x9775fa];
+const RAINBOW_STEPS = 12;
 
 export class Player {
   readonly root = new THREE.Group();
@@ -25,6 +26,10 @@ export class Player {
   invulnT = 0;
   /** Power-boost aura. */
   private readonly aura: THREE.Mesh;
+  /** Power boost: the rider shimmers through the rainbow. Materials are shared (cached), so meshes get swapped ones. */
+  private rainbow = false;
+  private readonly rainbowMats: THREE.MeshLambertMaterial[] = [];
+  private readonly originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private t = 0;
 
   constructor(scene: THREE.Scene) {
@@ -40,6 +45,12 @@ export class Player {
     this.aura.position.y = 0.15;
     this.aura.visible = false;
     this.root.add(this.aura);
+    for (let i = 0; i < RAINBOW_STEPS; i++) {
+      const c = new THREE.Color().setHSL(i / RAINBOW_STEPS, 1, 0.6);
+      this.rainbowMats.push(
+        new THREE.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(0.45), flatShading: true }),
+      );
+    }
     this.rider.sitOnBike(this.bike.seatY);
     this.rider.root.position.z = 0.22;
     this.lean.add(this.bike.root, this.rider.root);
@@ -96,6 +107,23 @@ export class Player {
 
   setBoost(on: boolean) {
     this.aura.visible = on;
+    this.rainbow = on;
+    if (!on) {
+      for (const [m, orig] of this.originals) m.material = orig;
+      this.originals.clear();
+    }
+  }
+
+  /** Each mesh of bike and rider takes the next rainbow color, the colors flowing along over time. */
+  private shimmer() {
+    const step = Math.floor(this.t * 18);
+    let i = 0;
+    this.lean.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (!this.originals.has(o)) this.originals.set(o, o.material);
+      o.material = this.rainbowMats[(i++ + step) % RAINBOW_STEPS];
+    });
+    (this.aura.material as THREE.MeshBasicMaterial).color.copy(this.rainbowMats[step % RAINBOW_STEPS].color);
   }
 
   update(dt: number, targetX: number, speed: number) {
@@ -114,6 +142,7 @@ export class Player {
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
     // blink while invulnerable (the flying helmet stays visible: it's a sibling, not under lean)
     this.lean.visible = this.invulnT <= 0 || Math.floor(this.invulnT * 12) % 2 === 0;
+    if (this.rainbow) this.shimmer();
     if (this.aura.visible) {
       this.aura.rotation.z += dt * 4;
       this.aura.scale.setScalar(1 + Math.sin(this.t * 10) * 0.08);

@@ -416,35 +416,52 @@ export function makeCar(kind: 'sedan' | 'truck', color: number): CarModel {
 /** Generic energy-gel pouch: foil body, colored band, twist-off spout. No brand markings. */
 export function makeGel(): THREE.Group {
   const root = new THREE.Group();
-  const pouch = box(0.36, 0.5, 0.07, 0xdfe6e9);
-  const band = box(0.37, 0.16, 0.075, 0xff6b35, false);
-  band.position.y = 0.02;
-  const stripe = box(0.37, 0.04, 0.076, 0xffffff, false);
-  stripe.position.y = -0.1;
-  const neck = box(0.12, 0.1, 0.05, 0xdfe6e9);
-  neck.position.y = 0.3;
-  const cap = cyl(0.04, 0.04, 0.08, 0x2d3436, 8);
-  cap.position.y = 0.39;
-  root.add(pouch, band, stripe, neck, cap);
+  // silver pouch with a bright brand band and a lightning mark
+  const pouch = box(0.42, 0.58, 0.08, 0xdfe6e9);
+  const band = box(0.43, 0.22, 0.085, 0xff6b35, false);
+  band.position.y = 0.03;
+  const boltA = box(0.05, 0.13, 0.09, 0xffffff, false);
+  boltA.position.set(0.02, 0.07, 0);
+  boltA.rotation.z = -0.45;
+  const boltB = box(0.05, 0.13, 0.09, 0xffffff, false);
+  boltB.position.set(-0.02, -0.01, 0);
+  boltB.rotation.z = -0.45;
+  const seal = box(0.43, 0.06, 0.09, 0xb2bec3, false);
+  seal.position.y = -0.27;
+  // slanted tear-off tab on top
+  const neck = box(0.16, 0.1, 0.06, 0xdfe6e9);
+  neck.position.set(0.08, 0.33, 0);
+  const tab = box(0.12, 0.08, 0.065, 0xff6b35, false);
+  tab.position.set(0.12, 0.41, 0);
+  tab.rotation.z = -0.5;
+  root.add(pouch, band, boltA, boltB, seal, neck, tab);
   return root;
 }
 
-/** A curved banana. */
+/** A single curved banana. */
 export function makeBanana(): THREE.Group {
   const root = new THREE.Group();
-  const n = 5;
-  for (let i = 0; i < n; i++) {
-    const a = -0.9 + (i / (n - 1)) * 1.8;
-    const r = 0.07 - Math.abs(a) * 0.025;
-    const seg = cyl(r, r, 0.15, 0xffd43b, 7);
-    seg.position.set(Math.sin(a) * 0.3, -Math.cos(a) * 0.3 + 0.3, 0);
-    seg.rotation.z = a;
-    root.add(seg);
-  }
-  const tip = cyl(0.02, 0.03, 0.07, 0x5c3d1e, 6);
-  tip.position.set(Math.sin(0.9) * 0.36, -Math.cos(0.9) * 0.36 + 0.3, 0);
-  tip.rotation.z = 0.9;
-  root.add(tip);
+  const R = 0.42;
+  const A = 0.8;
+  const at = (k: number) => new THREE.Vector3(Math.sin(k) * R, -Math.cos(k) * R + R, 0);
+  const pts = [-A, -A / 2, 0, A / 2, A].map(at);
+  const body = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.075, 8, false),
+    mat(0xffd43b),
+  );
+  body.castShadow = true;
+  // rounded ends, a stalk on one end and a dark tip on the other
+  const endA = ball(0.075, 0xffd43b, 1);
+  endA.position.copy(at(-A));
+  const endB = ball(0.075, 0xffd43b, 1);
+  endB.position.copy(at(A));
+  const stalk = cyl(0.03, 0.04, 0.12, 0x8d6e3f, 6);
+  stalk.position.copy(at(A + 0.15));
+  stalk.rotation.z = A + 0.15;
+  const tip = ball(0.035, 0x4e342e, 0);
+  tip.position.copy(at(-A - 0.08));
+  root.add(body, endA, endB, stalk, tip);
+  root.position.y = -0.1;
   return root;
 }
 

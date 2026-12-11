@@ -17,6 +17,33 @@ const clamp = (v: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, v));
 const side = () => (Math.random() < 0.5 ? -1 : 1);
 
+/** Blinking red strip on the ground marking the lane a fast villain is about to take. */
+interface LaneStrip {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+}
+
+function makeLaneStrip(width: number): LaneStrip {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xff2d2d,
+    transparent: true,
+    opacity: 0.4,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, 1), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.03;
+  return { mesh, mat };
+}
+
+/** Stretches the strip over local z ∈ [near, far] and blinks it. */
+function setLaneStrip(s: LaneStrip, near: number, far: number, t: number) {
+  const len = Math.max(0.01, far - near);
+  s.mesh.scale.y = len;
+  s.mesh.position.z = near + len / 2;
+  s.mat.opacity = 0.25 + 0.25 * (Math.sin(t * 22) > 0 ? 1 : 0);
+}
+
 /** A rider + bike coming toward the player (model rotated to face +z). */
 abstract class OncomingRider extends Villain {
   protected readonly rider: Person;
@@ -278,8 +305,7 @@ export class Jatobai extends Villain {
   private readonly moto = makeEMoto(pick([0x2d3436, 0x0984e3, 0xd63031]));
   private readonly rider = new Person({ shirt: 0x2d3436, pants: 0x2d3436 });
   /** Red strip on the ground from the bike to the player: the lane it will take. */
-  private readonly lane: THREE.Mesh;
-  private readonly laneMat: THREE.MeshBasicMaterial;
+  private readonly lane = makeLaneStrip(0.9);
   private honked = false;
 
   constructor() {
@@ -296,16 +322,7 @@ export class Jatobai extends Villain {
     lean.add(this.moto.root, this.rider.root);
     lean.rotation.y = Math.PI;
     this.group.add(lean);
-    this.laneMat = new THREE.MeshBasicMaterial({
-      color: 0xff2d2d,
-      transparent: true,
-      opacity: 0.4,
-      depthWrite: false,
-    });
-    this.lane = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1), this.laneMat);
-    this.lane.rotation.x = -Math.PI / 2;
-    this.lane.position.y = 0.03;
-    this.group.add(this.lane);
+    this.group.add(this.lane.mesh);
     this.boxes = [{ dx: 0, dz: 0, hw: 0.34, hd: 0.95 }];
   }
 
@@ -337,11 +354,9 @@ export class Jatobai extends Villain {
 
   private updateLane() {
     const len = Math.max(0, -this.z);
-    this.lane.visible = this.approaching && len > 0.5;
+    this.lane.mesh.visible = this.approaching && len > 0.5;
     // the strip spans local z ∈ [0, len], i.e. from the bike to the player
-    this.lane.scale.y = Math.max(0.01, len);
-    this.lane.position.z = len / 2;
-    this.laneMat.opacity = 0.25 + 0.25 * (Math.sin(this.t * 22) > 0 ? 1 : 0);
+    setLaneStrip(this.lane, 0, len, this.t);
   }
 
   protected animate(dt: number, ctx: Ctx) {
@@ -527,6 +542,8 @@ export class Peloton extends Villain {
   private s = 1;
   private overtake = 8;
   private rang = false;
+  /** Red strip along the lane the group will sweep through, like the e-moto's. */
+  private readonly lane = makeLaneStrip(0.9);
   private static readonly GAP = 1.9;
 
   constructor() {
@@ -546,6 +563,7 @@ export class Peloton extends Villain {
       this.bikes.push(b);
       this.group.add(b.root);
     }
+    this.group.add(this.lane.mesh);
   }
 
   spawn(ctx: Ctx, _z: number) {
@@ -570,6 +588,15 @@ export class Peloton extends Villain {
           hd: 0.8,
         });
     });
+    this.updateLane();
+  }
+
+  /** From a little ahead of the player (or the leader, once past it) back to the last rider. */
+  private updateLane() {
+    this.lane.mesh.visible = this.passing;
+    const near = Math.min(0, -10 - this.z);
+    const far = (this.count - 1) * Peloton.GAP + 1;
+    setLaneStrip(this.lane, near, far, this.t);
   }
 
   /** Last rider hasn't passed the player yet. */
@@ -587,6 +614,7 @@ export class Peloton extends Villain {
     this.ownSpeed = -(ctx.speed + this.overtake);
     const ground = ctx.speed + this.overtake;
     for (let i = 0; i < this.count; i++) this.bikes[i].spin(dt, ground);
+    this.updateLane();
     if (!this.rang) {
       this.rang = true;
       ctx.audio.bell();

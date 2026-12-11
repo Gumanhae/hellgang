@@ -45,11 +45,6 @@ export class WrongWayCar extends Villain {
     ];
   }
 
-  warning(): string | null {
-    if (!this.active || this.z > 2.5) return null;
-    return `🚗 역주행 ${this.kind === 'sedan' ? '승용차' : '봉고트럭'}! (${this.s < 0 ? '오른쪽' : '왼쪽'}으로 피하세요)`;
-  }
-
   protected animate(dt: number, ctx: Ctx) {
     if (!this.honked) {
       this.honked = true;

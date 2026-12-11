@@ -12,7 +12,7 @@ import { World } from './world';
 
 const START_LIVES = 2; // bare head + one helmet
 const INVULN_SECS = 2;
-const BOOST_SECS = 5;
+const BOOST_SECS = 7;
 
 type State = 'title' | 'playing' | 'dying' | 'over';
 

@@ -534,10 +534,6 @@ export class WaterDeer extends Villain {
     for (const l of this.d.legs) l.rotation.x = 0;
   }
 
-  warning(): string | null {
-    return this.z < -1 && !this.knocked ? '🦌 고라니 출몰!' : null;
-  }
-
   protected animate(dt: number, ctx: Ctx) {
     this.pt += dt;
     const d = this.d;

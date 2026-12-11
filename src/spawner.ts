@@ -4,6 +4,17 @@ import { EventDirector, type SpawnMode } from './events';
 import type { Ctx, Villain } from './villains/base';
 import { VILLAIN_BY_ID, VILLAINS, type VillainDef } from './villains';
 
+const WRONG_WAY_CAR = 101;
+
+/** Do two villains' hitboxes touch? */
+function overlaps(a: Villain, b: Villain): boolean {
+  return a.boxes.some((p) =>
+    b.boxes.some(
+      (q) => Math.abs(a.x + p.dx - (b.x + q.dx)) < p.hw + q.hw && Math.abs(a.z + p.dz - (b.z + q.dz)) < p.hd + q.hd,
+    ),
+  );
+}
+
 export class Spawner {
   readonly active: Villain[] = [];
   private readonly pools = new Map<number, Villain[]>();
@@ -83,6 +94,16 @@ export class Spawner {
         v.end();
         this.pools.get(v.id)!.push(v);
         this.active.splice(i, 1);
+      }
+    }
+
+    // wrong-way cars (event 1) send any regular villain in their way flying
+    for (const car of this.active) {
+      if (car.id !== WRONG_WAY_CAR || car.knocked) continue;
+      for (const v of this.active) {
+        if (v.id >= 100 || v.knocked || !overlaps(car, v)) continue;
+        v.knockOut(v.x >= car.x ? 1 : -1);
+        ctx.audio.bonk();
       }
     }
   }
