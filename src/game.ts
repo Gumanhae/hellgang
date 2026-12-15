@@ -12,7 +12,7 @@ import { World } from './world';
 
 const START_LIVES = 2; // bare head + one helmet
 const INVULN_SECS = 2;
-const BOOST_SECS = 7;
+const BOOST_SECS = 10;
 
 type State = 'title' | 'playing' | 'dying' | 'over';
 
@@ -86,21 +86,15 @@ export class Game {
     this.flashT = secs;
   }
 
-  private syncHud() {
-    this.ui.setStatus(this.lives, this.boostT);
-  }
-
   private pickUp(kind: ItemKind) {
     audio.pickup();
     this.flash(ITEM_LABEL[kind]);
     if (kind === 1) {
       this.boostT = BOOST_SECS;
-      this.player.setBoost(true);
     } else {
       this.lives++;
       this.player.setHelmets(this.lives - 1);
     }
-    this.syncHud();
   }
 
   /** A hit while wearing a helmet: it pops off and the rider blinks for a moment. */
@@ -111,7 +105,6 @@ export class Game {
     this.stage.addShake(0.5);
     audio.bonk();
     this.flash('⛑️ 헬멧이 벗겨졌다!', 1);
-    this.syncHud();
   }
 
   private start() {
@@ -133,7 +126,6 @@ export class Game {
     this.input.enabled = true;
     this.spawner.reset();
     this.ui.showPlaying();
-    this.syncHud();
   }
 
   private die(v: Villain) {
@@ -147,8 +139,6 @@ export class Game {
     audio.crash();
     this.ui.setWarning(null);
     this.boostT = 0;
-    this.player.setBoost(false);
-    this.syncHud();
   }
 
   private frame(now: number) {
@@ -182,11 +172,8 @@ export class Game {
       const ramp = START_SPEED + (MAX_SPEED - START_SPEED) * Math.sqrt(k);
       // power boost: flat out while it lasts, then ease back to the ramp over a second
       if (this.boostT > 0) {
-        const before = Math.ceil(this.boostT);
         this.boostT = Math.max(0, this.boostT - dt);
         this.boostMix = 1;
-        if (this.boostT === 0) this.player.setBoost(false);
-        if (Math.ceil(this.boostT) !== before) this.syncHud();
       } else this.boostMix = Math.max(0, this.boostMix - dt);
       this.speed = ramp + (MAX_SPEED - ramp) * this.boostMix;
       this.input.update(dt);
@@ -197,6 +184,7 @@ export class Game {
     this.ctx.time = this.time;
 
     this.world.update(dt, worldSpeed);
+    this.player.boostT = this.boostT;
     this.player.update(dt, this.input.targetX, worldSpeed);
 
     if (this.state === 'playing' || this.state === 'dying') {

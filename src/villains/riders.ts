@@ -18,12 +18,12 @@ const clamp = (v: number, lo: number, hi: number) =>
 const side = () => (Math.random() < 0.5 ? -1 : 1);
 
 /** Blinking red strip on the ground marking the lane a fast villain is about to take. */
-interface LaneStrip {
+export interface LaneStrip {
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
 }
 
-function makeLaneStrip(width: number): LaneStrip {
+export function makeLaneStrip(width: number): LaneStrip {
   const mat = new THREE.MeshBasicMaterial({
     color: 0xff2d2d,
     transparent: true,
@@ -42,6 +42,14 @@ function setLaneStrip(s: LaneStrip, near: number, far: number, t: number) {
   s.mesh.scale.y = len;
   s.mesh.position.z = near + len / 2;
   s.mat.opacity = 0.25 + 0.25 * (Math.sin(t * 22) > 0 ? 1 : 0);
+}
+
+/**
+ * Strip for a group overtaking from behind: from 10m ahead of the player (or the leader, once past that)
+ * back to the last rider. `z` is the leader's world z, `tail` the local z just behind the last rider.
+ */
+export function setOvertakeStrip(s: LaneStrip, z: number, tail: number, t: number) {
+  setLaneStrip(s, Math.min(0, -10 - z), tail, t);
 }
 
 /** A rider + bike coming toward the player (model rotated to face +z). */
@@ -591,12 +599,10 @@ export class Peloton extends Villain {
     this.updateLane();
   }
 
-  /** From a little ahead of the player (or the leader, once past it) back to the last rider. */
   private updateLane() {
     this.lane.mesh.visible = this.passing;
-    const near = Math.min(0, -10 - this.z);
-    const far = (this.count - 1) * Peloton.GAP + 1;
-    setLaneStrip(this.lane, near, far, this.t);
+    const tail = (this.count - 1) * Peloton.GAP + 1;
+    setOvertakeStrip(this.lane, this.z, tail, this.t);
   }
 
   /** Last rider hasn't passed the player yet. */

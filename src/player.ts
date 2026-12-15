@@ -5,6 +5,7 @@ import { makeBike, makeHelmet, type BikeModel } from './models/props';
 
 const HELMET_COLORS = [0xff4d6d, 0x4dabf7, 0x51cf66, 0xfcc419, 0x9775fa];
 const RAINBOW_STEPS = 12;
+const BOOST_BLINK = 2; // last seconds of a boost: the rainbow flickers out
 
 export class Player {
   readonly root = new THREE.Group();
@@ -24,10 +25,9 @@ export class Player {
   private flyT = -1;
   /** Seconds of post-hit invulnerability left (the rider blinks). */
   invulnT = 0;
-  /** Power-boost aura. */
-  private readonly aura: THREE.Mesh;
+  /** Seconds of power boost left (set by the game each frame). */
+  boostT = 0;
   /** Power boost: the rider shimmers through the rainbow. Materials are shared (cached), so meshes get swapped ones. */
-  private rainbow = false;
   private readonly rainbowMats: THREE.MeshLambertMaterial[] = [];
   private readonly originals = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private t = 0;
@@ -37,14 +37,6 @@ export class Player {
     this.rider = new Person({ shirt: 0xffd166, pants: 0x1e272e, skin: 0xffd8b5, hair: 0x2b2118, cap: null });
     this.flyer.visible = false;
     this.root.add(this.flyer);
-    this.aura = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.06, 6, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.7, depthWrite: false }),
-    );
-    this.aura.rotation.x = Math.PI / 2;
-    this.aura.position.y = 0.15;
-    this.aura.visible = false;
-    this.root.add(this.aura);
     for (let i = 0; i < RAINBOW_STEPS; i++) {
       const c = new THREE.Color().setHSL(i / RAINBOW_STEPS, 1, 0.6);
       this.rainbowMats.push(
@@ -70,7 +62,8 @@ export class Player {
     this.invulnT = 0;
     this.flyT = -1;
     this.flyer.visible = false;
-    this.setBoost(false);
+    this.boostT = 0;
+    this.restoreColors();
   }
 
   /** Shows `n` stacked helmets (each one is a spare life). */
@@ -105,13 +98,16 @@ export class Player {
     this.flyT = 0;
   }
 
-  setBoost(on: boolean) {
-    this.aura.visible = on;
-    this.rainbow = on;
-    if (!on) {
-      for (const [m, orig] of this.originals) m.material = orig;
-      this.originals.clear();
-    }
+  /** Rainbow on? Solid through the boost, then flickering faster and faster (3 → 6 per second), ending on off. */
+  private get rainbow(): boolean {
+    if (this.boostT <= 0) return false;
+    const e = BOOST_BLINK - this.boostT;
+    return e <= 0 || (3 * e + 0.75 * e * e) % 1 < 0.5;
+  }
+
+  private restoreColors() {
+    for (const [m, orig] of this.originals) m.material = orig;
+    this.originals.clear();
   }
 
   /** Each mesh of bike and rider takes the next rainbow color, the colors flowing along over time. */
@@ -123,7 +119,6 @@ export class Player {
       if (!this.originals.has(o)) this.originals.set(o, o.material);
       o.material = this.rainbowMats[(i++ + step) % RAINBOW_STEPS];
     });
-    (this.aura.material as THREE.MeshBasicMaterial).color.copy(this.rainbowMats[step % RAINBOW_STEPS].color);
   }
 
   update(dt: number, targetX: number, speed: number) {
@@ -143,10 +138,7 @@ export class Player {
     // blink while invulnerable (the flying helmet stays visible: it's a sibling, not under lean)
     this.lean.visible = this.invulnT <= 0 || Math.floor(this.invulnT * 12) % 2 === 0;
     if (this.rainbow) this.shimmer();
-    if (this.aura.visible) {
-      this.aura.rotation.z += dt * 4;
-      this.aura.scale.setScalar(1 + Math.sin(this.t * 10) * 0.08);
-    }
+    else this.restoreColors();
     if (this.crashed) {
       this.crashT += dt;
       const t = Math.min(1, this.crashT * 2.2);

@@ -3,7 +3,7 @@ import { box, cyl, pick, PALETTE, rand } from '../models/common';
 import { Person } from '../models/person';
 import { makeBike, makeCar, makeDog, type CarModel, type DogModel } from '../models/props';
 import { Villain, type Box, type Ctx, type DeathInfo } from './base';
-import { SameWayBike } from './riders';
+import { makeLaneStrip, SameWayBike, setOvertakeStrip } from './riders';
 
 /** Special-event actors (ids 101+). Spawned by the EventDirector, never by the random spawner. */
 
@@ -295,6 +295,8 @@ export class PelotonCrash extends Villain {
   private readonly drunk = new THREE.Group();
   private readonly drunkBike = makeBike(pick(PALETTE.bike));
   private readonly piles: Pile[] = [];
+  /** Red strip along the lane the group will sweep through, like villain #11's. */
+  private readonly lane = makeLaneStrip(0.9);
   private phase: 'pass' | 'tumble' | 'down' = 'pass';
   private s = 1;
   private pt = 0;
@@ -322,6 +324,7 @@ export class PelotonCrash extends Villain {
       this.bikes.push(b);
       this.group.add(b.root);
     }
+    this.group.add(this.lane.mesh);
     // the drunk rider coming the other way (same look as villain #6)
     const dp = new Person({});
     dp.sitOnBike(this.drunkBike.seatY);
@@ -376,6 +379,13 @@ export class PelotonCrash extends Villain {
     this.drunk.rotation.set(0, Math.PI, 0);
     this.drunk.position.set(0, 0, 0);
     for (const p of this.piles) p.root.visible = false;
+    this.updateLane();
+  }
+
+  /** Only while overtaking: the wreck drifting back later must not light it up again. */
+  private updateLane() {
+    this.lane.mesh.visible = this.phase === 'pass' && this.passing;
+    setOvertakeStrip(this.lane, this.z, 3 * PelotonCrash.GAP + 1, this.t);
   }
 
   /** Last rider hasn't passed the player yet. */
@@ -406,6 +416,7 @@ export class PelotonCrash extends Villain {
       this.ownSpeed = -(ctx.speed + PelotonCrash.OVERTAKE);
       const ground = ctx.speed + PelotonCrash.OVERTAKE;
       for (const b of this.bikes) b.spin(dt, ground);
+      this.updateLane();
       if (!this.rang) {
         this.rang = true;
         ctx.audio.bell();
