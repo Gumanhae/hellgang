@@ -697,3 +697,69 @@ export class FamilyBike extends Villain {
     };
   }
 }
+
+// 17. 같은 방향으로 1열 종대로 길게 달리는 펠로톤 대열 ----------------------------------
+export class LongPeloton extends Villain {
+  readonly id = 17;
+  readonly name = "펠로톤 대열";
+  private readonly bikes: SameWayBike[] = [];
+  private count = 12;
+  private sway: number[] = [];
+  private static readonly MAX = 15;
+  private static readonly GAP = 1.9;
+
+  constructor() {
+    super();
+    const kit = pick([0x0652dd, 0xee5a24, 0x009432, 0x1e272e, 0xc4e538, 0x8e44ad]);
+    for (let i = 0; i < LongPeloton.MAX; i++) {
+      const p = new Person({ shirt: kit, pants: 0x111111, shoes: 0xffffff });
+      const helmet = box(0.5, 0.2, 0.62, pick([0xffffff, 0x2d3436, kit]));
+      helmet.position.y = 0.17;
+      p.head.add(helmet);
+      const b = new SameWayBike(
+        makeBike(pick([0xf8f8f8, 0x222222, 0xd63031]), { fixie: false }),
+        p,
+      );
+      p.body.rotation.x = -0.75;
+      p.head.rotation.x = 0.6;
+      this.bikes.push(b);
+      this.group.add(b.root);
+    }
+  }
+
+  spawn(ctx: Ctx, z: number) {
+    this.count = 10 + Math.floor(Math.random() * 6);
+    // one long single file; at least one side keeps 2m+ of road
+    this.x = rand(-1.9, 1.9);
+    this.z = z;
+    this.ownSpeed = -Math.min(rand(6, 9), ctx.speed * 0.5);
+    this.sway = this.bikes.map(() => Math.random() * Math.PI * 2);
+    this.boxes = [];
+    this.bikes.forEach((b, i) => {
+      b.root.visible = i < this.count;
+      b.root.position.set(0, 0, i * LongPeloton.GAP);
+      if (i < this.count)
+        this.boxes.push({ dx: 0, dz: i * LongPeloton.GAP, hw: 0.3, hd: 0.8 });
+    });
+  }
+
+  protected animate(dt: number) {
+    for (let i = 0; i < this.count; i++) {
+      const b = this.bikes[i];
+      b.spin(dt, -this.ownSpeed);
+      // a little wobble down the line
+      const dx = Math.sin(this.t * 1.3 + this.sway[i]) * 0.08;
+      b.steer((dx - b.root.position.x) / Math.max(dt, 1e-4), 0.02);
+      b.root.position.x = dx;
+      this.boxes[i].dx = dx;
+    }
+  }
+
+  death(): DeathInfo {
+    return {
+      emoji: "🚴",
+      title: "펠로톤 대열",
+      reason: "끝없이 이어지는 펠로톤 대열에 끼어들었습니다",
+    };
+  }
+}

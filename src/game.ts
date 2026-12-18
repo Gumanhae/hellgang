@@ -13,6 +13,8 @@ import { World } from './world';
 const START_LIVES = 2; // bare head + one helmet
 const INVULN_SECS = 2;
 const BOOST_SECS = 10;
+/** TT bars (item 3): +20 km/h on top of whatever speed, even past the usual top speed. */
+const TT_BONUS = 20 / KMH;
 
 type State = 'title' | 'playing' | 'dying' | 'over';
 
@@ -38,6 +40,8 @@ export class Game {
   /** Power boost (gel / banana): seconds left, and a 0..1 blend toward max speed that eases out after. */
   private boostT = 0;
   private boostMix = 0;
+  /** Wearing TT bars: faster, and they take the next hit instead of a helmet. */
+  private tt = false;
   /** Short banner message (item picked up, helmet lost). */
   private flashText = '';
   private flashT = 0;
@@ -91,10 +95,28 @@ export class Game {
     this.flash(ITEM_LABEL[kind]);
     if (kind === 1) {
       this.boostT = BOOST_SECS;
-    } else {
+    } else if (kind === 2) {
       this.lives++;
       this.player.setHelmets(this.lives - 1);
+    } else {
+      this.setTT(true);
     }
+  }
+
+  private setTT(on: boolean) {
+    this.tt = on;
+    this.items.ttEquipped = on;
+    this.player.setTT(on);
+  }
+
+  /** A hit with TT bars on: they come off, the helmets stay. */
+  private loseTT() {
+    this.setTT(false);
+    this.player.loseTT();
+    this.player.invulnT = INVULN_SECS;
+    this.stage.addShake(0.5);
+    audio.bonk();
+    this.flash('🔧 TT바가 떨어졌다!', 1);
   }
 
   /** A hit while wearing a helmet: it pops off and the rider blinks for a moment. */
@@ -122,6 +144,7 @@ export class Game {
     this.boostMix = 0;
     this.flashT = 0;
     this.items.reset();
+    this.setTT(false);
     this.input.reset();
     this.input.enabled = true;
     this.spawner.reset();
@@ -139,6 +162,7 @@ export class Game {
     audio.crash();
     this.ui.setWarning(null);
     this.boostT = 0;
+    this.items.ttEquipped = false;
   }
 
   private frame(now: number) {
@@ -175,7 +199,7 @@ export class Game {
         this.boostT = Math.max(0, this.boostT - dt);
         this.boostMix = 1;
       } else this.boostMix = Math.max(0, this.boostMix - dt);
-      this.speed = ramp + (MAX_SPEED - ramp) * this.boostMix;
+      this.speed = ramp + (MAX_SPEED - ramp) * this.boostMix + (this.tt ? TT_BONUS : 0);
       this.input.update(dt);
     }
 
@@ -205,6 +229,10 @@ export class Game {
           continue;
         }
         if (this.player.invulnT > 0) continue;
+        if (this.tt) {
+          this.loseTT();
+          continue;
+        }
         if (this.lives > 1) {
           this.hurt();
           continue;
@@ -218,7 +246,7 @@ export class Game {
       this.ui.updateHud(this.distance, this.speed);
     }
 
-    const ratio = (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED);
+    const ratio = Math.min(1.2, (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED));
     this.stage.follow(this.player.x, realDt, this.state === 'playing' ? ratio : 0);
     // speed lines past 50 km/h
     this.wind.update(dt, worldSpeed, this.state === 'playing' ? this.speed * KMH : 0, this.stage.camera.position.x);

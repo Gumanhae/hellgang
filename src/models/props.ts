@@ -465,6 +465,26 @@ export function makeBanana(): THREE.Group {
   return root;
 }
 
+/** Right-hand TT bar grip end, relative to the bars' origin (mirror x for the left one). */
+export const TT_TIP = new THREE.Vector3(0.07, 0.095, -0.4);
+
+/** Clip-on aero (TT) bars: two forward extensions with arm pads. Origin at the handlebar's centre, pointing -z. */
+export function makeTTBar(): THREE.Group {
+  const root = new THREE.Group();
+  const clamp = box(0.26, 0.05, 0.08, 0x2d3436);
+  root.add(clamp);
+  for (const s of [-1, 1]) {
+    const ext = rod(V(s * 0.07, 0.02, 0), V(s * 0.07, 0.09, -0.38), 0.018, 0x111111);
+    const tip = cyl(0.022, 0.022, 0.06, 0xd63031, 6);
+    tip.rotation.x = Math.PI / 2 - 0.18;
+    tip.position.set(s * TT_TIP.x, TT_TIP.y, TT_TIP.z);
+    const pad = box(0.09, 0.035, 0.15, 0xd63031);
+    pad.position.set(s * 0.1, 0.07, 0.01);
+    root.add(ext, tip, pad);
+  }
+  return root;
+}
+
 /** A bike helmet: rounded shell, vent ridge and chin straps (the item and the ones the player wears). */
 export function makeHelmet(color = 0xff4d6d): THREE.Group {
   const root = new THREE.Group();

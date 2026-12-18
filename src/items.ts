@@ -1,20 +1,33 @@
 import * as THREE from 'three';
 import { DESPAWN_Z, PLAYER_HALF_D, PLAYER_HALF_W, SPAWN_Z } from './config';
-import { makeBanana, makeGel, makeHelmet } from './models/props';
+import { makeBanana, makeGel, makeHelmet, makeTTBar } from './models/props';
 import type { Villain } from './villains/base';
 
-/** 1 power gel / banana, 2 helmet. */
-export type ItemKind = 1 | 2;
-const KINDS: ItemKind[] = [1, 2];
+/** 1 power gel / banana, 2 helmet, 3 TT bar. */
+export type ItemKind = 1 | 2 | 3;
+const KINDS: ItemKind[] = [1, 2, 3];
+const COLOR: Record<ItemKind, number> = { 1: 0xffe066, 2: 0xff8fa3, 3: 0xb197fc };
 
 export const ITEM_LABEL: Record<ItemKind, string> = {
   1: '⚡ 파워 부스트! 10초 무적',
   2: '⛑️ 헬멧 추가!',
+  3: '🚴 TT바 장착! 속도 +20km/h',
 };
 
 const EVERY = 2500; // m between items
 const PICK_HW = 0.45; // item half-width for pickup
 const ARROW_Y = 1.7; // tip of the marker arrow above the road
+
+/** TT bars shown big and tilted so they read as an item. */
+function makeItemTT(): THREE.Group {
+  const g = new THREE.Group();
+  const bars = makeTTBar();
+  bars.scale.setScalar(1.9);
+  bars.rotation.x = 0.5;
+  bars.position.z = 0.35;
+  g.add(bars);
+  return g;
+}
 
 /** A bright down-pointing arrow with a dark outline, floating above an item. Origin at the tip. */
 function makeArrow(color: number): THREE.Group {
@@ -53,6 +66,8 @@ export class ItemSpawner {
   private nextAt = EVERY;
   private readonly forced: ItemKind | null;
   private t = 0;
+  /** The player already has TT bars: don't offer another set. */
+  ttEquipped = false;
 
   constructor(private readonly scene: THREE.Scene) {
     const n = Number(new URLSearchParams(location.search).get('item'));
@@ -68,7 +83,9 @@ export class ItemSpawner {
   update(dt: number, speed: number, distance: number, playerX: number, villains: readonly Villain[]): ItemKind | null {
     this.t += dt;
     if (distance >= this.nextAt) {
-      this.spawn(this.forced ?? KINDS[Math.floor(Math.random() * KINDS.length)], villains);
+      const kinds = KINDS.filter((k) => !(k === 3 && this.ttEquipped));
+      const kind = this.forced ?? kinds[Math.floor(Math.random() * kinds.length)];
+      if (!(kind === 3 && this.ttEquipped)) this.spawn(kind, villains);
       this.nextAt += this.forced ? 500 : EVERY;
     }
     let picked: ItemKind | null = null;
@@ -109,15 +126,15 @@ export class ItemSpawner {
     let it = this.items.find((i) => !i.active && i.kind === kind);
     if (!it) {
       const root = new THREE.Group();
-      const model = kind === 1 ? (Math.random() < 0.5 ? makeGel() : makeBanana()) : makeHelmet();
+      const model = kind === 1 ? (Math.random() < 0.5 ? makeGel() : makeBanana()) : kind === 2 ? makeHelmet() : makeItemTT();
       // a glowing disc on the asphalt so the item reads from far away
       const glow = new THREE.Mesh(
         new THREE.CircleGeometry(0.75, 24),
-        new THREE.MeshBasicMaterial({ color: kind === 1 ? 0xffe066 : 0xff8fa3, transparent: true, opacity: 0.55, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: COLOR[kind], transparent: true, opacity: 0.55, depthWrite: false }),
       );
       glow.rotation.x = -Math.PI / 2;
       glow.position.y = 0.03;
-      const arrow = makeArrow(kind === 1 ? 0xffe066 : 0xff8fa3);
+      const arrow = makeArrow(COLOR[kind]);
       root.add(glow, model, arrow);
       this.scene.add(root);
       it = { kind, root, model, arrow, x: 0, z: 0, prevZ: 0, active: false };

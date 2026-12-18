@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER_LIMIT } from './config';
 import { Person } from './models/person';
-import { makeBike, makeHelmet, type BikeModel } from './models/props';
+import { makeBike, makeHelmet, makeTTBar, TT_TIP, type BikeModel } from './models/props';
 
 const HELMET_COLORS = [0xff4d6d, 0x4dabf7, 0x51cf66, 0xfcc419, 0x9775fa];
 const RAINBOW_STEPS = 12;
@@ -23,6 +23,8 @@ export class Player {
   /** A helmet knocked off by a hit, flying away. */
   private readonly flyer = new THREE.Group();
   private flyT = -1;
+  /** Clip-on aero bars (item 3), on the handlebar. */
+  private readonly tt = makeTTBar();
   /** Seconds of post-hit invulnerability left (the rider blinks). */
   invulnT = 0;
   /** Seconds of power boost left (set by the game each frame). */
@@ -45,6 +47,9 @@ export class Player {
     }
     this.rider.sitOnBike(this.bike.seatY);
     this.rider.root.position.z = 0.22;
+    this.tt.position.set(0, 0.99, -0.45);
+    this.tt.visible = false;
+    this.bike.root.add(this.tt);
     this.lean.add(this.bike.root, this.rider.root);
     this.root.add(this.lean);
     scene.add(this.root);
@@ -62,6 +67,7 @@ export class Player {
     this.invulnT = 0;
     this.flyT = -1;
     this.flyer.visible = false;
+    this.setTT(false);
     this.boostT = 0;
     this.restoreColors();
   }
@@ -83,12 +89,48 @@ export class Player {
   }
 
   /** The top helmet pops off and flies away. */
+  /** Aero bars on (tucked low over them) or off. */
+  setTT(on: boolean) {
+    this.tt.visible = on;
+    const r = this.rider;
+    r.body.rotation.x = on ? -0.85 : -0.45;
+    r.head.rotation.x = on ? 0.7 : 0.35;
+    if (!on) {
+      // back to the hands-on-the-hoods pose of sitOnBike
+      r.armL.rotation.set(1.05, 0, 0);
+      r.armR.rotation.set(1.05, 0, 0);
+      return;
+    }
+    // stretch each (straight) arm forward along the bars, pointing at its grip end
+    const bodyQ = new THREE.Quaternion().setFromEuler(r.body.rotation);
+    const toBody = bodyQ.clone().invert();
+    const down = new THREE.Vector3(0, -1, 0);
+    for (const [arm, s] of [[r.armL, -1], [r.armR, 1]] as const) {
+      // both points in the frame of lean (the bike and the rider's root sit directly under it, unrotated)
+      const tip = new THREE.Vector3(s * TT_TIP.x, TT_TIP.y, TT_TIP.z).add(this.tt.position);
+      const shoulder = arm.position.clone().applyQuaternion(bodyQ).add(r.body.position).add(r.root.position);
+      const dir = tip.sub(shoulder).normalize().applyQuaternion(toBody);
+      arm.quaternion.setFromUnitVectors(down, dir);
+    }
+  }
+
+  /** A hit with aero bars on: they snap off and fly away instead of a helmet. */
+  loseTT() {
+    this.fling(this.tt);
+    this.setTT(false);
+  }
+
   loseHelmet() {
     const top = [...this.helmets].reverse().find((h) => h.visible);
     if (!top) return;
+    this.fling(top);
     top.visible = false;
+  }
+
+  /** Sends a copy of `obj` tumbling off behind the rider. */
+  private fling(obj: THREE.Object3D) {
     this.flyer.clear();
-    const copy = top.clone();
+    const copy = obj.clone();
     copy.position.set(0, 0, 0);
     copy.visible = true;
     this.flyer.add(copy);
