@@ -25,6 +25,9 @@ export class Player {
   private flyT = -1;
   /** Clip-on aero bars (item 3), on the handlebar. */
   private readonly tt = makeTTBar();
+  /** Headlight: a lamp on the bars and the beam it throws on the road ahead. */
+  private readonly lampMat = new THREE.MeshBasicMaterial({ color: 0x555544 });
+  private readonly beam = new THREE.SpotLight(0xfff4d6, 0, 38, 0.45, 0.5, 1.2);
   /** Seconds of post-hit invulnerability left (the rider blinks). */
   invulnT = 0;
   /** Seconds of power boost left (set by the game each frame). */
@@ -50,6 +53,12 @@ export class Player {
     this.tt.position.set(0, 0.99, -0.45);
     this.tt.visible = false;
     this.bike.root.add(this.tt);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.06), this.lampMat);
+    lamp.position.set(0, 0.92, -0.5);
+    this.bike.root.add(lamp);
+    this.beam.position.set(0, 1.0, -0.5);
+    this.beam.target.position.set(0, 0, -24);
+    this.root.add(this.beam, this.beam.target);
     this.lean.add(this.bike.root, this.rider.root);
     this.root.add(this.lean);
     scene.add(this.root);
@@ -89,6 +98,13 @@ export class Player {
   }
 
   /** The top helmet pops off and flies away. */
+  /** Night level 0..1: the headlight comes on. */
+  setNight(k: number) {
+    this.beam.intensity = 60 * k;
+    this.beam.visible = k > 0.01;
+    this.lampMat.color.setRGB(0.33 + 0.67 * k, 0.33 + 0.63 * k, 0.27 + 0.6 * k);
+  }
+
   /** Aero bars on (tucked low over them) or off. */
   setTT(on: boolean) {
     this.tt.visible = on;

@@ -123,8 +123,8 @@ export class SameWayBike {
 
 // 4. 정면에서 좌우로 움직이며 달려오는 픽시 ----------------------------------------
 export class Fixie extends OncomingRider {
-  readonly id = 4;
-  readonly name = "지그재그 픽시";
+  readonly id: number = 4;
+  readonly name: string = "지그재그 픽시";
   private baseX = 0;
   private amp = 1.2;
   private freq = 1.2;
@@ -171,8 +171,8 @@ export class Fixie extends OncomingRider {
 
 // 5. 정면에서 오는 역주행 자전거 --------------------------------------------------
 export class WrongWay extends OncomingRider {
-  readonly id = 5;
-  readonly name = "역주행 자전거";
+  readonly id: number = 5;
+  readonly name: string = "역주행 자전거";
   private rang = false;
 
   constructor() {
@@ -543,10 +543,10 @@ export class BrakeChecker extends Villain {
 
 // 11. 뒤에서 추월해 오는 로드바이크 펠로톤 -------------------------------------------
 export class Peloton extends Villain {
-  readonly id = 11;
-  readonly name = "펠로톤";
-  private readonly bikes: SameWayBike[] = [];
-  private count = 3;
+  readonly id: number = 11;
+  readonly name: string = "펠로톤";
+  protected readonly bikes: SameWayBike[] = [];
+  protected count = 3;
   private s = 1;
   private overtake = 8;
   private rang = false;

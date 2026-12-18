@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DESPAWN_Z, SPAWN_Z } from './config';
 import { EventDirector, type SpawnMode } from './events';
 import type { Ctx, Villain } from './villains/base';
-import { VILLAIN_BY_ID, VILLAINS, type VillainDef } from './villains';
+import { NIGHT_VILLAINS, VILLAIN_BY_ID, VILLAINS, type VillainDef } from './villains';
 
 const WRONG_WAY_CAR = 101;
 
@@ -69,8 +69,8 @@ export class Spawner {
       for (const d of VILLAINS) {
         if (!this.unlocked.has(d.id) && distance >= d.unlock) {
           this.unlocked.add(d.id);
-          // introduce the newcomer right away, unless that would be unfair right now
-          if (mode === 'none' && this.fair()(d)) {
+          // introduce the newcomer right away, unless that would be unfair right now (or it's night)
+          if (mode === 'none' && !this.events.night && this.fair()(d)) {
             this.spawn(d.id, ctx);
             this.nextAt = distance + this.gap(distance, d);
           }
@@ -128,7 +128,10 @@ export class Spawner {
     // Fairness: never stack a road-blocker with fast oncoming traffic that could close the gap,
     // and never let an overtaking peloton close the one gap a road-blocker leaves.
     const reduce = this.events.mode === 'reduce';
+    // only one blinding headlight at a time
+    const glareOn = this.active.some((v) => v.id === 202);
     return (d) => {
+      if (d.id === 202 && glareOn) return false;
       // during an event only the simple stuff keeps coming
       if (reduce && (d.wide || d.fast || d.behind)) return false;
       if (d.wide && (wideAhead || fastAhead || behindNow)) return false;
@@ -148,9 +151,11 @@ export class Spawner {
 
   private choose(distance: number): number | null {
     const fair = this.fair();
-    const options = VILLAINS.filter((d) => this.unlocked.has(d.id) && fair(d));
+    // at night (event 7) only the night villains come out
+    const night = this.events.night;
+    const options = night ? NIGHT_VILLAINS.filter(fair) : VILLAINS.filter((d) => this.unlocked.has(d.id) && fair(d));
     if (options.length === 0) return null;
-    const w = options.map((d) => this.weightAt(d, distance));
+    const w = options.map((d) => (night ? d.weight : this.weightAt(d, distance)));
     const total = w.reduce((s, x) => s + x, 0);
     let r = Math.random() * total;
     for (const [i, d] of options.entries()) {

@@ -1,6 +1,7 @@
 import type { Villain } from './base';
 import { CutInRunner, EarbudWanderer, FlyingKicker, LeashWalker, Photographer, Pigeons, RunningCrew, WaterDeer } from './pedestrians';
 import { GranfondoRider, MarathonRunner, PelotonCrash, StrayDog, WrongWayCar } from './events';
+import { DarkEarbud, DarkFixie, DarkRunningCrew, DarkWrongWay, GlareRider, LitPeloton, TaillightRider } from './night';
 import { BrakeChecker, DrunkRider, FamilyBike, Fixie, Jatobai, KickboardDuo, LongPeloton, Peloton, WrongWay } from './riders';
 
 export interface VillainDef {
@@ -51,4 +52,15 @@ export const EVENT_VILLAINS: VillainDef[] = [
   { id: 105, name: '그란폰도 참가자', unlock: Infinity, weight: 0, make: () => new GranfondoRider() },
 ];
 
-export const VILLAIN_BY_ID = new Map([...VILLAINS, ...EVENT_VILLAINS].map((v) => [v.id, v]));
+/** Night villains: the random table while the night event (7) runs. */
+export const NIGHT_VILLAINS: VillainDef[] = [
+  { id: 201, name: '무등화 자전거', unlock: 0, weight: 1.1, make: () => new DarkWrongWay() },
+  { id: 202, name: '눈뽕 자전거', unlock: 0, weight: 0.8, fast: true, make: () => new GlareRider() },
+  { id: 203, name: '야간 러닝크루', unlock: 0, weight: 0.8, wide: true, make: () => new DarkRunningCrew() },
+  { id: 206, name: '야간 이어폰 러너', unlock: 0, weight: 0.9, make: () => new DarkEarbud() },
+  { id: 204, name: '야간 펠로톤', unlock: 0, weight: 0.6, behind: true, make: () => new LitPeloton() },
+  { id: 205, name: '후미등 빌런', unlock: 0, weight: 0.7, make: () => new TaillightRider() },
+  { id: 207, name: '야간 픽시', unlock: 0, weight: 0.8, fast: true, make: () => new DarkFixie() },
+];
+
+export const VILLAIN_BY_ID = new Map([...VILLAINS, ...EVENT_VILLAINS, ...NIGHT_VILLAINS].map((v) => [v.id, v]));

@@ -3,6 +3,8 @@ import { ROAD_HALF } from './config';
 import { ball, box, cone, cyl, mat, pick, rand } from './models/common';
 
 const RECYCLE_Z = 30;
+/** Street lamp heads: lit up at night. */
+const LAMP_MAT = new THREE.MeshLambertMaterial({ color: 0xfff3c4, emissive: 0xffd98a, emissiveIntensity: 0, flatShading: true });
 
 /** Objects laid out along z that wrap around once they pass behind the camera. */
 class Recycler {
@@ -41,6 +43,11 @@ export class World {
   private readonly recyclers: Recycler[] = [];
   private readonly water: THREE.Mesh;
   private t = 0;
+
+  /** Street lamps glow as night falls. */
+  setNight(k: number) {
+    LAMP_MAT.emissiveIntensity = 1.2 * k;
+  }
 
   constructor(scene: THREE.Scene) {
     scene.add(this.root);
@@ -204,6 +211,7 @@ function makeLamp(side: number): THREE.Object3D {
   const arm = box(0.9, 0.08, 0.08, 0x4a5568);
   arm.position.set(-side * 0.4, 3.95, 0);
   const lamp = box(0.4, 0.14, 0.24, 0xfff3c4);
+  lamp.material = LAMP_MAT;
   lamp.position.set(-side * 0.8, 3.85, 0);
   g.add(pole, arm, lamp);
   return g;

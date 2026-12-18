@@ -64,8 +64,8 @@ export class Photographer extends Villain {
 
 // 2. 병렬로 달리는 러닝크루 -------------------------------------------------------
 export class RunningCrew extends Villain {
-  readonly id = 2;
-  readonly name = '병렬 러닝크루';
+  readonly id: number = 2;
+  readonly name: string = '병렬 러닝크루';
   private readonly runners: Person[] = [];
   private count = 3;
 
@@ -115,8 +115,8 @@ export class RunningCrew extends Villain {
 
 // 3. 블루투스 이어폰 끼고 불규칙하게 움직이는 러너 --------------------------------------
 export class EarbudWanderer extends Villain {
-  readonly id = 3;
-  readonly name = '이어폰 러너';
+  readonly id: number = 3;
+  readonly name: string = '이어폰 러너';
   private readonly runner = new Person({ cap: pick([null, 0x222222, 0xffffff]) });
   private readonly notes: THREE.Object3D[] = [];
   /** hold: keeps its line · tell: leans for a beat · move: swerves to `target` */

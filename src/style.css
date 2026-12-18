@@ -82,6 +82,23 @@ body {
   z-index: 20;
 }
 
+/* ---------- glare (night villains' blinding lights) ---------- */
+#glare {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+}
+
+#glare.white {
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(243, 234, 211, 0.9) 0%, rgba(240, 230, 205, 0.86) 22%, rgba(236, 226, 200, 0.5) 42%, rgba(236, 226, 200, 0) 70%);
+}
+
+#glare.red {
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(217, 140, 140, 0.9) 0%, rgba(210, 130, 132, 0.85) 22%, rgba(200, 120, 125, 0.5) 42%, rgba(200, 120, 125, 0) 70%);
+}
+
 /* ---------- warning ---------- */
 #warning {
   position: fixed;

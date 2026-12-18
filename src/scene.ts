@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 
 export const SKY = 0xbfe6ff;
+const NIGHT_SKY = 0x0d1633;
+const DAY_SUN = new THREE.Color(0xfff1d6);
+const NIGHT_SUN = new THREE.Color(0x8fa8ff);
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly sun: THREE.DirectionalLight;
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly daySky = new THREE.Color(SKY);
+  private readonly nightSky = new THREE.Color(NIGHT_SKY);
   private shake = 0;
   private camX = 0;
 
@@ -23,8 +29,8 @@ export class Stage {
 
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x8fbf6a, 1.6);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x8fbf6a, 1.6);
+    this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
     this.sun.castShadow = true;
@@ -51,6 +57,19 @@ export class Stage {
     // Portrait screens get a wider FOV so the whole road stays visible.
     this.camera.fov = w / h < 0.8 ? 78 : w / h < 1.2 ? 68 : 58;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** 0 = day … 1 = night: darker sky, closer fog, dim moonlight. */
+  setNight(k: number) {
+    const bg = this.scene.background as THREE.Color;
+    bg.copy(this.daySky).lerp(this.nightSky, k);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(bg);
+    fog.near = 45 - 17 * k;
+    fog.far = 150 - 30 * k;
+    this.hemi.intensity = 1.6 - 1.15 * k;
+    this.sun.intensity = 2.2 - 1.95 * k;
+    this.sun.color.copy(DAY_SUN).lerp(NIGHT_SUN, k);
   }
 
   addShake(amount: number) {

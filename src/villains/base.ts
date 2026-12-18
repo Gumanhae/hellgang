@@ -16,6 +16,13 @@ export interface Box {
   hd: number;
 }
 
+export interface Glare {
+  color: 'white' | 'red';
+  k: number;
+  /** World position of the light, so the screen glare can spread from it. */
+  at?: THREE.Vector3;
+}
+
 export interface DeathInfo {
   emoji: string;
   title: string;
@@ -57,6 +64,11 @@ export abstract class Villain {
 
   /** Text for the warning banner while this villain is a threat, or null. */
   warning(): string | null {
+    return null;
+  }
+
+  /** Blinding light this villain throws at the player right now (0..1), or null. */
+  glare(): Glare | null {
     return null;
   }
 

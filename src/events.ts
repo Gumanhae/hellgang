@@ -19,11 +19,15 @@ export const EVENT_NAMES: Record<number, string> = {
   4: '펠로톤 사고',
   5: '한강 그란폰도',
   6: '자토바이 동호회',
+  7: '밤',
 };
-const EVENT_IDS = [1, 2, 3, 4, 5, 6];
+const EVENT_IDS = [1, 2, 3, 4, 5, 6, 7];
 /** Event → its actor villain id. */
 const ACTOR: Record<number, number> = { 1: 101, 2: 102, 3: 103, 4: 104, 5: 105 };
 const PELOTON = 11;
+/** Event 7: night lasts this far, with its banner shown for the first stretch. */
+const NIGHT_LEN = 1000;
+const NIGHT_BANNER = 150;
 const JATOBAI = 10;
 /** Event 6: e-motos from one edge to the centre, one by one, then the same from the other edge. */
 const CLUB_LINE = [2.2, 1.65, 1.1, 0.55, 0];
@@ -67,6 +71,8 @@ export class EventDirector {
   private nextCarT = 0;
   /** Event 6: [x, launch time] of the riders still to come. */
   private club: [number, number][] = [];
+  /** Event 7: m where night started. */
+  private nightStart = 0;
   /** Events seen this run: unseen ones come first. */
   private readonly seen = new Set<number>();
   private courseEnd = 0;
@@ -85,6 +91,11 @@ export class EventDirector {
 
   get running() {
     return this.current;
+  }
+
+  /** Night (event 7): darkness, headlights, and only night villains. */
+  get night() {
+    return this.current === 7;
   }
 
   reset() {
@@ -115,7 +126,11 @@ export class EventDirector {
     }
     const course = COURSES[this.current];
     if (course) this.course(course, ctx, distance);
-    else if (this.current === 1 && this.carsLeft > 0) {
+    else if (this.current === 7) {
+      this.banner = distance - this.nightStart < NIGHT_BANNER ? '🌙 밤이 되었습니다! 야간 빌런 주의' : null;
+      // straight on to the next event at dawn: night ends on the next mark
+      if (distance - this.nightStart >= NIGHT_LEN) this.finish(distance, false);
+    } else if (this.current === 1 && this.carsLeft > 0) {
       // the next vehicle of the convoy (the latest one becomes the actor the event waits on)
       if (ctx.time >= this.nextCarT) {
         this.actor = this.host.spawnExtra(ACTOR[1], ctx);
@@ -165,7 +180,12 @@ export class EventDirector {
     this.current = id;
     this.seen.add(id);
     this.banner = null;
-    if (id === 6) {
+    if (id === 7) {
+      // the regular rhythm goes on; the spawner just draws from the night table
+      this.mode = 'none';
+      this.actor = null;
+      this.nightStart = distance;
+    } else if (id === 6) {
       // regular traffic keeps coming (the spawner's fairness rules keep road-blockers away from the club)
       this.mode = 'none';
       this.banner = '🛵 자토바이 동호회 출현!';
@@ -241,13 +261,13 @@ export class EventDirector {
     }
   }
 
-  private finish(distance: number) {
+  private finish(distance: number, breather = true) {
     this.last = this.current;
     this.current = 0;
     this.actor = null;
     this.mode = 'none';
     this.banner = null;
     // a long event can run past the next mark: leave a breather before the next one
-    if (this.nextAt < distance + 300) this.nextAt = distance + 300;
+    if (breather && this.nextAt < distance + 300) this.nextAt = distance + 300;
   }
 }

@@ -6,7 +6,7 @@ import { Player } from './player';
 import { Stage } from './scene';
 import { Spawner } from './spawner';
 import { UI } from './ui';
-import type { Ctx, Villain } from './villains/base';
+import type { Ctx, Glare, Villain } from './villains/base';
 import { Wind } from './wind';
 import { World } from './world';
 
@@ -42,6 +42,8 @@ export class Game {
   private boostMix = 0;
   /** Wearing TT bars: faster, and they take the next hit instead of a helmet. */
   private tt = false;
+  /** 0 = day … 1 = night, easing toward the night event's state over a few seconds. */
+  private nightK = 0;
   /** Short banner message (item picked up, helmet lost). */
   private flashText = '';
   private flashT = 0;
@@ -145,6 +147,7 @@ export class Game {
     this.flashT = 0;
     this.items.reset();
     this.setTT(false);
+    this.nightK = 0;
     this.input.reset();
     this.input.enabled = true;
     this.spawner.reset();
@@ -208,6 +211,12 @@ export class Game {
     this.ctx.time = this.time;
 
     this.world.update(dt, worldSpeed);
+    // dusk / dawn
+    const nightTarget = this.state !== 'title' && this.spawner.events.night ? 1 : 0;
+    this.nightK += Math.max(-dt / 3, Math.min(dt / 3, nightTarget - this.nightK));
+    this.stage.setNight(this.nightK);
+    this.world.setNight(this.nightK);
+    this.player.setNight(this.nightK);
     this.player.boostT = this.boostT;
     this.player.update(dt, this.input.targetX, worldSpeed);
 
@@ -245,6 +254,26 @@ export class Game {
       this.ui.setWarning(this.spawner.warningText ?? (this.flashT > 0 ? this.flashText : null));
       this.ui.updateHud(this.distance, this.speed);
     }
+
+    // blinding lights from night villains (the strongest one wins)
+    let glare: Glare | null = null;
+    if (this.state === 'playing') {
+      for (const v of this.spawner.active) {
+        const g = v.glare();
+        if (g && (!glare || g.k > glare.k)) glare = g;
+      }
+    }
+    // spread the glare from where the light is on screen
+    let gx = 50;
+    let gy = 50;
+    if (glare?.at) {
+      const p = glare.at.clone().project(this.stage.camera);
+      if (p.z < 1) {
+        gx = Math.min(95, Math.max(5, (p.x + 1) * 50));
+        gy = Math.min(95, Math.max(5, (1 - p.y) * 50));
+      }
+    }
+    this.ui.setGlare(glare?.color ?? 'white', glare?.k ?? 0, gx, gy);
 
     const ratio = Math.min(1.2, (this.speed - START_SPEED) / (MAX_SPEED - START_SPEED));
     this.stage.follow(this.player.x, realDt, this.state === 'playing' ? ratio : 0);

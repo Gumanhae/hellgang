@@ -11,6 +11,7 @@ export class UI {
   private readonly title = $('title');
   private readonly over = $('gameover');
   private readonly warning = $('warning');
+  private readonly glare = $('glare');
   private readonly muteBtn = $<HTMLButtonElement>('mute');
   private lastDist = -1;
 
@@ -53,6 +54,14 @@ export class UI {
       this.hudDist.textContent = d.toLocaleString();
       this.hudSpeed.textContent = `${Math.round(speed * KMH)} km/h`;
     }
+  }
+
+  /** Blinding light spreading from screen point (x%, y%): white or red, strength 0..1. */
+  setGlare(color: 'white' | 'red', k: number, x = 50, y = 50) {
+    this.glare.className = color;
+    this.glare.style.setProperty('--gx', `${x.toFixed(1)}%`);
+    this.glare.style.setProperty('--gy', `${y.toFixed(1)}%`);
+    this.glare.style.opacity = k.toFixed(3);
   }
 
   /** Shows the blinking warning banner with `text`, or hides it for null. */
